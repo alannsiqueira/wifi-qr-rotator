@@ -64,6 +64,10 @@
   .update-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; background: #1c3318; border: 1px solid var(--accent); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; }
   .update-banner.show { display: flex; flex-wrap: wrap; }
   .update-banner a { color: var(--accent); font-size: 12.5px; }
+  .gs-box { display: none; background: #0d1511; border: 1px solid #2b4236; border-radius: 10px; padding: 12px 14px; margin-top: 8px; }
+  .gs-box.show { display: block; }
+  .gs-steps { margin: 0 0 10px; padding-left: 18px; font-size: 12.5px; color: #c7d9ce; line-height: 1.55; }
+  .gs-steps li { margin-bottom: 4px; }
   pre.logs { background: #0a100d; border: 1px solid var(--card-border); border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; font-size: 11.5px; color: #b8c9bf; white-space: pre-wrap; }
   .hint { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
   @media (max-width: 860px) { .grid, .status-bar { grid-template-columns: 1fr; } }
@@ -147,14 +151,26 @@
           </div>
           <div class="hint">Use extensão .xlsx para gerar o Excel formatado (aba Senha Atual com QR Code + aba Historico), ou .csv para tabela simples.</div>
         </div>
-        <div class="field">
-          <label>Google Sheets Webhook URL (Apps Script — opcional)</label>
-          <input type="text" id="sSheetsUrl" placeholder="https://script.google.com/macros/s/.../exec" />
-          <div class="hint">Cole o script de extras/google_apps_script.gs na sua planilha Google Sheets para gravar sem precisar de login/OAuth.</div>
-        </div>
-        <div class="field">
-          <label>Token Secreto do Webhook (opcional) <span class="hint" id="sTokHint"></span></label>
-          <input type="password" id="sSheetsToken" placeholder="Deixe igual ao SECRET_TOKEN do Apps Script (se usar)" />
+        <label class="check" style="margin-top:12px"><input type="checkbox" id="sSheetsOn" onchange="toggleSheetsBox()" /> Enviar também para Google Sheets (nuvem)</label>
+        <div id="gsBox" class="gs-box">
+          <ol class="gs-steps">
+            <li>Abra sua planilha no Google Sheets e clique em <strong>Extensões → Apps Script</strong>.</li>
+            <li>Apague o que estiver lá, clique em <strong>Copiar Código</strong> abaixo e cole (<strong>Ctrl+V</strong> → Salvar).</li>
+            <li>Clique em <strong>Implantar → Nova implantação → App da Web</strong> (<em>Executar como: Eu</em> | <em>Acesso: Qualquer pessoa</em>).</li>
+            <li>Copie o <strong>Link do App da Web</strong> gerado e cole no campo abaixo:</li>
+          </ol>
+          <div class="btns" style="margin:0 0 10px">
+            <button type="button" class="btn-primary" id="btnCopyGs" onclick="copySheetsScript()">Copiar Código do Google Sheets</button>
+          </div>
+          <div class="field" style="margin-bottom:6px">
+            <label>Link do Google Sheets (App da Web)</label>
+            <div class="input-browse">
+              <input type="text" id="sSheetsUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+              <button type="button" class="btn-sec" id="btnTestGs" onclick="testSheets()">Testar</button>
+            </div>
+            <div class="hint">A chave de segurança já é gerada automaticamente dentro do código copiado.</div>
+          </div>
+          <div id="gsMsg" class="msg"></div>
         </div>
       </div>
 
@@ -300,8 +316,8 @@ function collectPayload() {
     storage: {
       local_csv_enabled: document.getElementById('sCsvOn').checked,
       local_csv_path: document.getElementById('sCsvPath').value.trim(),
-      google_sheets_url: document.getElementById('sSheetsUrl').value.trim(),
-      google_sheets_token_plain: document.getElementById('sSheetsToken').value
+      google_sheets_url: document.getElementById('sSheetsOn').checked ? document.getElementById('sSheetsUrl').value.trim() : '',
+      google_sheets_token_plain: ''
     },
     schedule: {
       enabled: document.getElementById('scOn').checked,
@@ -344,7 +360,8 @@ async function loadConfig() {
   document.getElementById('sCsvOn').checked = !!c.storage.local_csv_enabled;
   document.getElementById('sCsvPath').value = c.storage.local_csv_path || '';
   document.getElementById('sSheetsUrl').value = c.storage.google_sheets_url || '';
-  document.getElementById('sTokHint').textContent = d.has_sheets_token ? '(token salvo — deixe em branco para manter)' : '';
+  document.getElementById('sSheetsOn').checked = !!(c.storage.google_sheets_url && c.storage.google_sheets_url.trim());
+  toggleSheetsBox();
 
   document.getElementById('scOn').checked = !!c.schedule.enabled;
   document.getElementById('scMode').value = c.schedule.mode || '6h';
@@ -451,6 +468,48 @@ async function testRouter() {
   }
 }
 
+function toggleSheetsBox() {
+  const on = document.getElementById('sSheetsOn').checked;
+  document.getElementById('gsBox').classList.toggle('show', on);
+}
+
+async function copySheetsScript() {
+  const btn = document.getElementById('btnCopyGs');
+  try {
+    const r = await fetch('/api/gsheets-script');
+    const d = await r.json();
+    if (!r.ok) { showMsg('gsMsg', false, d.error || 'Erro ao gerar código'); return; }
+    await navigator.clipboard.writeText(d.code);
+    btn.textContent = '✓ Código copiado! Cole no Apps Script (Ctrl+V)';
+    showMsg('gsMsg', true, 'Código copiado com chave de segurança automática! Agora cole no Apps Script da sua planilha e implante como App da Web.');
+    setTimeout(() => { btn.textContent = 'Copiar Código do Google Sheets'; }, 3500);
+  } catch (e) {
+    showMsg('gsMsg', false, 'Erro ao copiar: ' + String(e));
+  }
+}
+
+async function testSheets() {
+  const btn = document.getElementById('btnTestGs');
+  btn.disabled = true;
+  btn.textContent = 'Testando...';
+  try {
+    const r = await fetch('/api/test-gsheets', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        url: document.getElementById('sSheetsUrl').value.trim(),
+        ssid: document.getElementById('rSsid').value.trim()
+      })
+    });
+    const d = await r.json();
+    showMsg('gsMsg', r.ok, d.message || d.error || 'Erro no teste');
+  } catch (e) {
+    showMsg('gsMsg', false, String(e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Testar';
+  }
+}
+
 async function browseImage() {
   const cur = document.getElementById('wBase').value.trim();
   const r = await fetch('/api/browse-image?current=' + encodeURIComponent(cur));
@@ -496,7 +555,6 @@ async function saveConfig() {
     if (!resp.ok) { showMsg('globalMsg', false, d.error || 'Erro ao salvar'); return; }
     showMsg('globalMsg', true, d.message || 'Configuração salva e agendamento atualizado!');
     document.getElementById('rPass').value = '';
-    document.getElementById('sSheetsToken').value = '';
     loadConfig();
   } catch (e) {
     showMsg('globalMsg', false, String(e));

@@ -3,7 +3,9 @@
 package webui
 
 import (
+	"crypto/rand"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -17,12 +19,33 @@ import (
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/rotator"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/router"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/scheduler"
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/storage"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/updater"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/wallpaper"
 )
 
 //go:embed index.html
 var indexHTML []byte
+
+//go:embed apps_script.gs
+var appsScriptTemplate string
+
+func ensureSheetsToken(cfg *config.AppConfig) (string, error) {
+	tok, err := cfg.GetGoogleSheetsToken()
+	if err == nil && tok != "" {
+		return tok, nil
+	}
+	b := make([]byte, 12)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	tok = hex.EncodeToString(b)
+	if err := cfg.SetGoogleSheetsToken(tok); err != nil {
+		return "", err
+	}
+	_ = config.Save(cfg)
+	return tok, nil
+}
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -98,6 +121,73 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 			ssids[i].CurrentPassword = ""
 		}
 		writeJSON(w, 200, map[string]any{"ssids": ssids})
+	})
+
+	mux.HandleFunc("/api/gsheets-script", func(w http.ResponseWriter, r *http.Request) {
+		cfg, err := config.Load()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		tok, err := ensureSheetsToken(cfg)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		code := strings.Replace(appsScriptTemplate, "__TOKEN__", tok, 1)
+		writeJSON(w, 200, map[string]string{"code": code})
+	})
+
+	mux.HandleFunc("/api/test-gsheets", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+			return
+		}
+		var req struct {
+			URL  string `json:"url"`
+			SSID string `json:"ssid"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		if strings.TrimSpace(req.URL) == "" {
+			writeJSON(w, 400, map[string]string{"error": "Cole o link do App da Web do Google Sheets primeiro."})
+			return
+		}
+		cfg, err := config.Load()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		tok, _ := cfg.GetGoogleSheetsToken()
+		now := time.Now()
+		y, wk := now.ISOWeek()
+		ssid := strings.TrimSpace(req.SSID)
+		if ssid == "" {
+			ssid = cfg.Router.SSID
+		}
+		if ssid == "" {
+			ssid = "wifi-clientes"
+		}
+		pass := cfg.State.LastPassword
+		if pass == "" {
+			pass = cfg.Router.PasswordPrefix + "12345"
+		}
+		entry := storage.HistoryEntry{
+			DateTime: now.Format("02/01/2006 15:04"),
+			Slot:     "TESTE",
+			ISOWeek:  fmt.Sprintf("%04d-W%02d", y, wk),
+			SSID:     ssid,
+			Password: pass,
+			Status:   "Teste",
+			Reason:   "Teste de conexao pelo painel",
+		}
+		if err := storage.SendToGoogleSheetsWebhook(req.URL, tok, entry); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]string{"message": "Conectado com sucesso! Confira as abas 'Senha Atual' e 'Historico' na sua planilha."})
 	})
 
 	mux.HandleFunc("/api/browse-image", func(w http.ResponseWriter, r *http.Request) {
