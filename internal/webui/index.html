@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Wi-Fi QR Rotator — Configuração</title>
+<style>
+  :root {
+    --bg: #0f1713;
+    --card: #16221c;
+    --card-border: #24382e;
+    --accent: #a6ce39;
+    --accent-dark: #004d1f;
+    --text: #eef5f0;
+    --muted: #93a89c;
+    --danger: #e55353;
+    --ok: #3ddc84;
+  }
+  * { box-sizing: border-box; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
+  .wrap { max-width: 1080px; margin: 0 auto; }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 1px solid var(--card-border); padding-bottom: 14px; }
+  h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+  .badge { background: var(--accent-dark); color: var(--accent); font-size: 12px; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+  .status-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+  .stat { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 12px 14px; }
+  .stat .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .stat .val { font-size: 15px; font-weight: 700; margin-top: 4px; color: var(--accent); word-break: break-all; }
+  .grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; }
+  .panel { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+  .panel h2 { margin: 0 0 12px; font-size: 15px; color: var(--accent); border-bottom: 1px solid var(--card-border); padding-bottom: 8px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px; }
+  .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .field { margin-bottom: 10px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input[type=text], input[type=password], input[type=number], select {
+    width: 100%; background: #0d1511; border: 1px solid #2b4236; color: var(--text);
+    padding: 8px 10px; border-radius: 8px; font-size: 13px;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0; cursor: pointer; }
+  .check input { width: 16px; height: 16px; accent-color: var(--accent); }
+  .days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .day-chip { background: #0d1511; border: 1px solid #2b4236; padding: 5px 9px; border-radius: 8px; font-size: 12px; cursor: pointer; user-select: none; }
+  .day-chip.on { background: var(--accent-dark); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  button {
+    border: 0; border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: opacity .15s;
+  }
+  button:hover { opacity: .9; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary { background: var(--accent); color: #0a140e; }
+  .btn-sec { background: #22362c; color: var(--text); border: 1px solid #324f40; }
+  .btn-danger { background: #4a1e1e; color: #ffb3b3; border: 1px solid #7c3030; }
+  .preview-box { background: #0a100d; border: 1px solid var(--card-border); border-radius: 10px; padding: 10px; text-align: center; }
+  .preview-box img { width: 100%; border-radius: 6px; display: block; }
+  .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 10px; display: none; white-space: pre-wrap; }
+  .msg.ok { display: block; background: #123322; border: 1px solid var(--ok); color: #b8f5d0; }
+  .msg.err { display: block; background: #3b1717; border: 1px solid var(--danger); color: #ffd0d0; }
+  pre.logs { background: #0a100d; border: 1px solid var(--card-border); border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; font-size: 11.5px; color: #b8c9bf; white-space: pre-wrap; }
+  .hint { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  @media (max-width: 860px) { .grid, .status-bar { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Wi-Fi QR Rotator <span class="badge" id="verBadge">v1.0</span></h1>
+    <div class="btns" style="margin:0">
+      <button class="btn-sec" onclick="runNow()">Trocar Senha Agora</button>
+      <button class="btn-primary" onclick="saveConfig()">Salvar e Ativar</button>
+    </div>
+  </header>
+
+  <div class="status-bar">
+    <div class="stat"><div class="lbl">Senha Atual</div><div class="val" id="stPass">—</div></div>
+    <div class="stat"><div class="lbl">Última Troca</div><div class="val" id="stLast">—</div></div>
+    <div class="stat"><div class="lbl">Tarefa Windows</div><div class="val" id="stTask">—</div></div>
+    <div class="stat"><div class="lbl">Resolução Tela</div><div class="val" id="stRes">—</div></div>
+  </div>
+
+  <div id="globalMsg" class="msg"></div>
+
+  <div class="grid">
+    <div>
+      <div class="panel">
+        <h2>1. Roteador (ZTE ZXHN F6201B)</h2>
+        <div class="row">
+          <div class="field"><label>IP do Roteador</label><input type="text" id="rIp" placeholder="192.168.1.1" /></div>
+          <div class="field"><label>Usuário</label><input type="text" id="rUser" placeholder="user" /></div>
+        </div>
+        <div class="field">
+          <label>Senha do Roteador <span class="hint" id="rPassHint"></span></label>
+          <input type="password" id="rPass" placeholder="Digite para definir ou alterar (salva com DPAPI)" />
+        </div>
+        <div class="btns">
+          <button class="btn-sec" id="btnTest" onclick="testRouter()">Testar Conexão e Listar Redes Wi-Fi</button>
+        </div>
+        <div id="routerMsg" class="msg"></div>
+
+        <div class="row" style="margin-top:12px">
+          <div class="field">
+            <label>Rede Wi-Fi Clientes (SSID)</label>
+            <input type="text" id="rSsid" list="ssidList" placeholder="Ex: ciablumenau" />
+            <datalist id="ssidList"></datalist>
+          </div>
+          <div class="field">
+            <label>ID Interno ZTE (auto)</label>
+            <input type="text" id="rInstId" placeholder="Ex: DEV.WIFI.AP2 (auto)" />
+          </div>
+        </div>
+        <div class="row-3">
+          <div class="field"><label>Prefixo Senha</label><input type="text" id="rPrefix" placeholder="cia" /></div>
+          <div class="field"><label>Qtd. Dígitos</label><input type="number" id="rDigits" min="4" max="12" value="5" /></div>
+          <div class="field"><label>Máx. Clientes</label><input type="number" id="rMaxUsers" min="1" max="64" value="32" /></div>
+        </div>
+        <label class="check"><input type="checkbox" id="rIsolate" checked /> Manter isolamento de clientes (recomendado — impede acesso ao PDV/câmeras)</label>
+      </div>
+
+      <div class="panel">
+        <h2>2. Planilha de Senhas e Histórico</h2>
+        <label class="check"><input type="checkbox" id="sCsvOn" checked /> Salvar em planilha local (.csv compatível com Excel PT-BR)</label>
+        <div class="field">
+          <label>Caminho do arquivo CSV local</label>
+          <input type="text" id="sCsvPath" />
+        </div>
+        <div class="field">
+          <label>Google Sheets Webhook URL (Apps Script — opcional)</label>
+          <input type="text" id="sSheetsUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+          <div class="hint">Cole o script de extras/google_apps_script.gs na sua planilha Google Sheets para gravar sem precisar de login/OAuth.</div>
+        </div>
+        <div class="field">
+          <label>Token Secreto do Webhook (opcional) <span class="hint" id="sTokHint"></span></label>
+          <input type="password" id="sSheetsToken" placeholder="Deixe igual ao SECRET_TOKEN do Apps Script (se usar)" />
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>3. Agenda Automática (Agendador do Windows)</h2>
+        <label class="check"><input type="checkbox" id="scOn" checked /> Ativar rotação automática</label>
+        <div class="row">
+          <div class="field">
+            <label>Frequência</label>
+            <select id="scMode" onchange="onModeChange()">
+              <option value="6h">A cada 6h no expediente (09:00 e 15:00)</option>
+              <option value="daily">1× por dia (abertura)</option>
+              <option value="weekly">1× por semana</option>
+              <option value="custom">Horários personalizados</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Horários (separados por vírgula)</label>
+            <input type="text" id="scTimes" placeholder="09:00, 15:00" />
+          </div>
+        </div>
+        <div class="field">
+          <label>Dias da semana</label>
+          <div class="days" id="daysWrap"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="scRetry" checked /> Retry automático (+90 min) caso o PC ligue mais tarde</label>
+      </div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h2>4. Papel de Parede Dinâmico (QR Code Offline)</h2>
+        <label class="check"><input type="checkbox" id="wOn" checked /> Atualizar papel de parede com QR Code automaticamente</label>
+        <div class="field">
+          <label>Arquivo base de logo/fundo (nunca é alterado)</label>
+          <input type="text" id="wBase" placeholder="C:\logo.jpg" />
+        </div>
+        <div class="row">
+          <div class="field"><label>Título do Card</label><input type="text" id="wTitle" placeholder="Wi-Fi Clientes" /></div>
+          <div class="field">
+            <label>Posição do Card</label>
+            <select id="wPos">
+              <option value="bottom-right">Canto inferior direito</option>
+              <option value="bottom-left">Canto inferior esquerdo</option>
+              <option value="top-right">Canto superior direito</option>
+              <option value="top-left">Canto superior esquerdo</option>
+            </select>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field"><label>Subtítulo</label><input type="text" id="wSub" placeholder="Aponte a câmera para conectar" /></div>
+          <div class="field"><label>Cor da faixa superior</label><input type="text" id="wAccent" placeholder="#A6CE39" /></div>
+        </div>
+        <label class="check"><input type="checkbox" id="wShowPass" checked /> Mostrar a senha escrita abaixo do QR Code</label>
+
+        <div class="btns" style="margin-bottom:10px">
+          <button class="btn-sec" onclick="refreshPreview()">Atualizar Pré-visualização</button>
+        </div>
+        <div class="preview-box">
+          <img id="previewImg" alt="Pré-visualização do papel de parede" />
+          <div class="hint" style="margin-top:6px">Amostra gerada 100% offline na resolução real da tela.</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Logs Recentes</h2>
+        <pre class="logs" id="logsBox">Carregando...</pre>
+        <div class="btns">
+          <button class="btn-sec" onclick="loadLogs()">Atualizar Logs</button>
+          <button class="btn-danger" onclick="uninstallApp()">Desinstalar e Restaurar Fundo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const DAY_LIST = [
+  {k:'Monday', l:'Seg'}, {k:'Tuesday', l:'Ter'}, {k:'Wednesday', l:'Qua'},
+  {k:'Thursday', l:'Qui'}, {k:'Friday', l:'Sex'}, {k:'Saturday', l:'Sáb'}, {k:'Sunday', l:'Dom'}
+];
+let selectedDays = new Set(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']);
+let discoveredSSIDs = [];
+
+function renderDays() {
+  const wrap = document.getElementById('daysWrap');
+  wrap.innerHTML = '';
+  DAY_LIST.forEach(d => {
+    const el = document.createElement('span');
+    el.className = 'day-chip' + (selectedDays.has(d.k) ? ' on' : '');
+    el.textContent = d.l;
+    el.onclick = () => {
+      if (selectedDays.has(d.k)) selectedDays.delete(d.k); else selectedDays.add(d.k);
+      renderDays();
+    };
+    wrap.appendChild(el);
+  });
+}
+
+function onModeChange() {
+  const m = document.getElementById('scMode').value;
+  const t = document.getElementById('scTimes');
+  if (m === '6h') t.value = '09:00, 15:00';
+  else if (m === 'daily') t.value = '08:45';
+  else if (m === 'weekly') t.value = '09:00';
+}
+
+function showMsg(id, ok, text) {
+  const el = document.getElementById(id);
+  el.className = 'msg ' + (ok ? 'ok' : 'err');
+  el.textContent = text;
+}
+
+function collectPayload() {
+  const times = document.getElementById('scTimes').value.split(',').map(s => s.trim()).filter(Boolean);
+  return {
+    router: {
+      model: 'zte_f6201b',
+      ip: document.getElementById('rIp').value.trim(),
+      username: document.getElementById('rUser').value.trim(),
+      password_plain: document.getElementById('rPass').value,
+      ssid: document.getElementById('rSsid').value.trim(),
+      inst_id: document.getElementById('rInstId').value.trim(),
+      isolate_clients: document.getElementById('rIsolate').checked,
+      max_users: parseInt(document.getElementById('rMaxUsers').value || '32', 10),
+      password_prefix: document.getElementById('rPrefix').value.trim() || 'cia',
+      password_digit_count: parseInt(document.getElementById('rDigits').value || '5', 10)
+    },
+    wallpaper: {
+      enabled: document.getElementById('wOn').checked,
+      base_logo_path: document.getElementById('wBase').value.trim(),
+      card_title: document.getElementById('wTitle').value.trim(),
+      card_subtitle: document.getElementById('wSub').value.trim(),
+      position: document.getElementById('wPos').value,
+      show_password: document.getElementById('wShowPass').checked,
+      accent_hex: document.getElementById('wAccent').value.trim()
+    },
+    storage: {
+      local_csv_enabled: document.getElementById('sCsvOn').checked,
+      local_csv_path: document.getElementById('sCsvPath').value.trim(),
+      google_sheets_url: document.getElementById('sSheetsUrl').value.trim(),
+      google_sheets_token_plain: document.getElementById('sSheetsToken').value
+    },
+    schedule: {
+      enabled: document.getElementById('scOn').checked,
+      mode: document.getElementById('scMode').value,
+      days: Array.from(selectedDays),
+      times: times,
+      auto_retry: document.getElementById('scRetry').checked
+    }
+  };
+}
+
+async function loadConfig() {
+  const r = await fetch('/api/config');
+  const d = await r.json();
+  document.getElementById('verBadge').textContent = d.version || 'v1.0';
+  document.getElementById('stPass').textContent = d.config.state.last_password || '(ainda não gerada)';
+  document.getElementById('stLast').textContent = d.config.state.last_rotated || '—';
+  document.getElementById('stTask').textContent = d.task_status || '—';
+  document.getElementById('stRes').textContent = d.screen_res || '—';
+
+  const c = d.config;
+  document.getElementById('rIp').value = c.router.ip || '192.168.1.1';
+  document.getElementById('rUser').value = c.router.username || 'user';
+  document.getElementById('rPassHint').textContent = d.has_router_password ? '(salva com criptografia DPAPI — deixe em branco para manter)' : '(obrigatória)';
+  document.getElementById('rSsid').value = c.router.ssid || '';
+  document.getElementById('rInstId').value = c.router.inst_id || '';
+  document.getElementById('rPrefix').value = c.router.password_prefix || 'cia';
+  document.getElementById('rDigits').value = c.router.password_digit_count || 5;
+  document.getElementById('rMaxUsers').value = c.router.max_users || 32;
+  document.getElementById('rIsolate').checked = !!c.router.isolate_clients;
+
+  document.getElementById('wOn').checked = !!c.wallpaper.enabled;
+  document.getElementById('wBase').value = c.wallpaper.base_logo_path || '';
+  document.getElementById('wTitle').value = c.wallpaper.card_title || 'Wi-Fi Clientes';
+  document.getElementById('wSub').value = c.wallpaper.card_subtitle || 'Aponte a câmera para conectar';
+  document.getElementById('wPos').value = c.wallpaper.position || 'bottom-right';
+  document.getElementById('wShowPass').checked = !!c.wallpaper.show_password;
+  document.getElementById('wAccent').value = c.wallpaper.accent_hex || '#A6CE39';
+
+  document.getElementById('sCsvOn').checked = !!c.storage.local_csv_enabled;
+  document.getElementById('sCsvPath').value = c.storage.local_csv_path || '';
+  document.getElementById('sSheetsUrl').value = c.storage.google_sheets_url || '';
+  document.getElementById('sTokHint').textContent = d.has_sheets_token ? '(token salvo — deixe em branco para manter)' : '';
+
+  document.getElementById('scOn').checked = !!c.schedule.enabled;
+  document.getElementById('scMode').value = c.schedule.mode || '6h';
+  document.getElementById('scTimes').value = (c.schedule.times || ['09:00','15:00']).join(', ');
+  document.getElementById('scRetry').checked = !!c.schedule.auto_retry;
+  selectedDays = new Set(c.schedule.days && c.schedule.days.length ? c.schedule.days : ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']);
+  renderDays();
+  refreshPreview();
+  loadLogs();
+}
+
+async function testRouter() {
+  const btn = document.getElementById('btnTest');
+  btn.disabled = true;
+  btn.textContent = 'Conectando no ZTE...';
+  try {
+    const resp = await fetch('/api/test-router', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        ip: document.getElementById('rIp').value.trim(),
+        username: document.getElementById('rUser').value.trim(),
+        password_plain: document.getElementById('rPass').value
+      })
+    });
+    const d = await resp.json();
+    if (!resp.ok) { showMsg('routerMsg', false, d.error || 'Erro ao conectar'); return; }
+    discoveredSSIDs = d.ssids || [];
+    const dl = document.getElementById('ssidList');
+    dl.innerHTML = '';
+    discoveredSSIDs.forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.essid;
+      opt.label = `${s.essid} (${s.inst_id} | ${s.alias})`;
+      dl.appendChild(opt);
+    });
+    const resumo = discoveredSSIDs.map(s => `• ${s.essid} [${s.inst_id}]`).join('\n');
+    showMsg('routerMsg', true, `Conectado no ZTE F6201B! Redes encontradas:\n${resumo}`);
+    document.getElementById('rSsid').addEventListener('change', () => {
+      const val = document.getElementById('rSsid').value.trim();
+      const found = discoveredSSIDs.find(x => x.essid.toLowerCase() === val.toLowerCase());
+      if (found) document.getElementById('rInstId').value = found.inst_id;
+    }, {once: false});
+  } catch (e) {
+    showMsg('routerMsg', false, String(e));
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Testar Conexão e Listar Redes Wi-Fi';
+  }
+}
+
+async function refreshPreview() {
+  const p = collectPayload();
+  const q = new URLSearchParams({
+    base: p.wallpaper.base_logo_path,
+    ssid: p.router.ssid || 'ciablumenau',
+    pass: (document.getElementById('stPass').textContent.startsWith('(') ? (p.router.password_prefix + '12345') : document.getElementById('stPass').textContent),
+    title: p.wallpaper.card_title,
+    sub: p.wallpaper.card_subtitle,
+    pos: p.wallpaper.position,
+    show: p.wallpaper.show_password ? '1' : '0',
+    accent: p.wallpaper.accent_hex,
+    t: Date.now().toString()
+  });
+  document.getElementById('previewImg').src = '/api/preview.png?' + q.toString();
+}
+
+async function saveConfig() {
+  try {
+    const resp = await fetch('/api/save', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(collectPayload())
+    });
+    const d = await resp.json();
+    if (!resp.ok) { showMsg('globalMsg', false, d.error || 'Erro ao salvar'); return; }
+    showMsg('globalMsg', true, d.message || 'Configuração salva e agendamento atualizado!');
+    document.getElementById('rPass').value = '';
+    document.getElementById('sSheetsToken').value = '';
+    loadConfig();
+  } catch (e) {
+    showMsg('globalMsg', false, String(e));
+  }
+}
+
+async function runNow() {
+  if (!confirm('Executar uma troca real de senha no roteador ZTE e atualizar o papel de parede agora?')) return;
+  showMsg('globalMsg', true, 'Executando rotação ao vivo no ZTE, gerando QR Code e gravando histórico...');
+  try {
+    const resp = await fetch('/api/run-now', { method: 'POST' });
+    const d = await resp.json();
+    if (!resp.ok) { showMsg('globalMsg', false, d.error || 'Erro na rotação'); return; }
+    showMsg('globalMsg', true, `${d.message}\nCSV: ${d.csv_status || 'desativado'} | Google Sheets: ${d.sheets_status || 'desativado'}`);
+    loadConfig();
+  } catch (e) {
+    showMsg('globalMsg', false, String(e));
+  }
+}
+
+async function loadLogs() {
+  const r = await fetch('/api/logs');
+  const txt = await r.text();
+  document.getElementById('logsBox').textContent = txt || '(sem logs ainda)';
+}
+
+async function uninstallApp() {
+  if (!confirm('Desinstalar o agendamento e restaurar o papel de parede original?')) return;
+  const r = await fetch('/api/uninstall', { method: 'POST' });
+  const d = await r.json();
+  showMsg('globalMsg', r.ok, d.message || d.error);
+  loadConfig();
+}
+
+loadConfig();
+</script>
+</body>
+</html>

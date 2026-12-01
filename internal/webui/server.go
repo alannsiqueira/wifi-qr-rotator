@@ -1,0 +1,258 @@
+//go:build windows
+
+package webui
+
+import (
+	_ "embed"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"strings"
+
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/config"
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/rotator"
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/router"
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/scheduler"
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/wallpaper"
+)
+
+//go:embed index.html
+var indexHTML []byte
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func Start(version string, exePath string, uninstallFn func() error) error {
+	mux := http.NewServeMux()
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(indexHTML)
+	})
+
+	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
+		cfg, err := config.Load()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		sw, sh := wallpaper.GetScreenResolution()
+		// Nunca expor segredos criptografados/planos na API GET
+		safeCfg := *cfg
+		safeCfg.Router.PasswordEncrypted = ""
+		safeCfg.Storage.GoogleSheetsToken = ""
+		writeJSON(w, 200, map[string]any{
+			"version":             version,
+			"config":              safeCfg,
+			"has_router_password": cfg.Router.PasswordEncrypted != "",
+			"has_sheets_token":    cfg.Storage.GoogleSheetsToken != "",
+			"task_status":         scheduler.GetTaskSummary(),
+			"screen_res":          fmt.Sprintf("%dx%d", sw, sh),
+		})
+	})
+
+	mux.HandleFunc("/api/test-router", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+			return
+		}
+		var req struct {
+			IP            string `json:"ip"`
+			Username      string `json:"username"`
+			PasswordPlain string `json:"password_plain"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		pw := req.PasswordPlain
+		if pw == "" {
+			if cfg, err := config.Load(); err == nil {
+				pw, _ = cfg.GetRouterPassword()
+			}
+		}
+		if pw == "" {
+			writeJSON(w, 400, map[string]string{"error": "Informe a senha do roteador ZTE para testar."})
+			return
+		}
+		zte, err := router.NewZTEF6201B(req.IP, req.Username, pw)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		ssids, err := zte.ListSSIDs()
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		// Oculta senhas reais na listagem de descoberta
+		for i := range ssids {
+			ssids[i].CurrentPassword = ""
+		}
+		writeJSON(w, 200, map[string]any{"ssids": ssids})
+	})
+
+	mux.HandleFunc("/api/preview.png", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		pngBytes, err := wallpaper.RenderToPNGBytes(wallpaper.RenderOptions{
+			BaseLogoPath: q.Get("base"),
+			SSID:         q.Get("ssid"),
+			Password:     q.Get("pass"),
+			CardTitle:    q.Get("title"),
+			CardSubtitle: q.Get("sub"),
+			Position:     q.Get("pos"),
+			ShowPassword: q.Get("show") != "0",
+			AccentHex:    q.Get("accent"),
+		})
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
+		_, _ = w.Write(pngBytes)
+	})
+
+	mux.HandleFunc("/api/save", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+			return
+		}
+		var req struct {
+			Router struct {
+				Model              string `json:"model"`
+				IP                 string `json:"ip"`
+				Username           string `json:"username"`
+				PasswordPlain      string `json:"password_plain"`
+				SSID               string `json:"ssid"`
+				InstID             string `json:"inst_id"`
+				IsolateClients     bool   `json:"isolate_clients"`
+				MaxUsers           int    `json:"max_users"`
+				PasswordPrefix     string `json:"password_prefix"`
+				PasswordDigitCount int    `json:"password_digit_count"`
+			} `json:"router"`
+			Wallpaper config.WallpaperConfig `json:"wallpaper"`
+			Storage   struct {
+				LocalCSVEnabled        bool   `json:"local_csv_enabled"`
+				LocalCSVPath           string `json:"local_csv_path"`
+				GoogleSheetsURL        string `json:"google_sheets_url"`
+				GoogleSheetsTokenPlain string `json:"google_sheets_token_plain"`
+			} `json:"storage"`
+			Schedule config.ScheduleConfig `json:"schedule"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+
+		cfg, err := config.Load()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+
+		cfg.Router.Model = "zte_f6201b"
+		cfg.Router.IP = req.Router.IP
+		cfg.Router.Username = req.Router.Username
+		cfg.Router.SSID = req.Router.SSID
+		cfg.Router.InstID = req.Router.InstID
+		cfg.Router.IsolateClients = req.Router.IsolateClients
+		cfg.Router.MaxUsers = req.Router.MaxUsers
+		cfg.Router.PasswordPrefix = req.Router.PasswordPrefix
+		cfg.Router.PasswordDigitCount = req.Router.PasswordDigitCount
+		if req.Router.PasswordPlain != "" {
+			if err := cfg.SetRouterPassword(req.Router.PasswordPlain); err != nil {
+				writeJSON(w, 500, map[string]string{"error": err.Error()})
+				return
+			}
+		}
+
+		origWp := cfg.Wallpaper.OriginalWallpaper
+		if origWp == "" {
+			cur := wallpaper.GetCurrentWallpaper()
+			if cur != "" && !strings.Contains(strings.ToLower(cur), "wallpaper_wifi_") {
+				origWp = cur
+			}
+		}
+		curFile := cfg.Wallpaper.CurrentFile
+		cfg.Wallpaper = req.Wallpaper
+		cfg.Wallpaper.OriginalWallpaper = origWp
+		cfg.Wallpaper.CurrentFile = curFile
+
+		cfg.Storage.LocalCSVEnabled = req.Storage.LocalCSVEnabled
+		cfg.Storage.LocalCSVPath = req.Storage.LocalCSVPath
+		cfg.Storage.GoogleSheetsURL = req.Storage.GoogleSheetsURL
+		if req.Storage.GoogleSheetsTokenPlain != "" {
+			if err := cfg.SetGoogleSheetsToken(req.Storage.GoogleSheetsTokenPlain); err != nil {
+				writeJSON(w, 500, map[string]string{"error": err.Error()})
+				return
+			}
+		}
+
+		cfg.Schedule = req.Schedule
+
+		if err := config.Save(cfg); err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := scheduler.SyncTask(exePath, cfg.Schedule); err != nil {
+			writeJSON(w, 500, map[string]string{"error": "Config salva, mas erro no agendador: " + err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]string{"message": "Configuração salva com DPAPI e tarefa do Windows atualizada com sucesso!"})
+	})
+
+	mux.HandleFunc("/api/run-now", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+			return
+		}
+		res, err := rotator.Execute(true, "Execucao manual pela interface")
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, res)
+	})
+
+	mux.HandleFunc("/api/logs", func(w http.ResponseWriter, r *http.Request) {
+		p, _ := config.LogPath()
+		b, err := os.ReadFile(p)
+		if err != nil {
+			_, _ = w.Write([]byte("(sem logs ainda)"))
+			return
+		}
+		lines := strings.Split(string(b), "\n")
+		if len(lines) > 80 {
+			lines = lines[len(lines)-80:]
+		}
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte(strings.Join(lines, "\n")))
+	})
+
+	mux.HandleFunc("/api/uninstall", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+			return
+		}
+		if err := uninstallFn(); err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]string{"message": "Tarefa agendada removida, atalhos limpos e papel de parede original restaurado!"})
+	})
+
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	urlStr := fmt.Sprintf("http://%s", ln.Addr().String())
+	_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", urlStr).Start()
+	return http.Serve(ln, mux)
+}

@@ -1,0 +1,57 @@
+name: Build & Release Windows
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Versão do release (ex: v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Resolver módulos e rodar testes
+        shell: pwsh
+        run: |
+          go mod tidy
+          go test ./...
+
+      - name: Compilar wifi-qr-rotator.exe (windows/amd64, sem console)
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          if (-not $tag) { $tag = "v1.0.0" }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          $env:GOOS = "windows"
+          $env:GOARCH = "amd64"
+          $env:CGO_ENABLED = "0"
+          go build -trimpath -ldflags "-s -w -H=windowsgui -X main.Version=$tag" -o dist\wifi-qr-rotator.exe .\cmd\wifi-qr-rotator
+          $hash = (Get-FileHash dist\wifi-qr-rotator.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  wifi-qr-rotator.exe" | Out-File -FilePath dist\SHA256SUMS.txt -Encoding ASCII -NoNewline
+          Write-Host "Build OK: dist\wifi-qr-rotator.exe ($hash)"
+
+      - name: Publicar GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          name: Wi-Fi QR Rotator ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+          generate_release_notes: true
+          files: |
+            dist/wifi-qr-rotator.exe
+            dist/SHA256SUMS.txt

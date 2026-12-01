@@ -1,0 +1,12 @@
+# Binarios e builds locais
+*.exe
+*.dll
+dist/
+build/
+
+# Arquivos locais de configuracao / teste
+config.json
+*.log
+wallpaper_wifi_*.jpg
+wallpaper_wifi_*.png
+wifi_historico*.csv
