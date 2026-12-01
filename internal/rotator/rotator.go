@@ -181,14 +181,15 @@ func Execute(force bool, reason string) (*RunSummary, error) {
 		Reason:   reason,
 	}
 
-	// 3. Planilha Local CSV
+	// 3. Planilha Local (.xlsx formatado com QR Code embutido ou .csv)
 	if cfg.Storage.LocalCSVEnabled && cfg.Storage.LocalCSVPath != "" {
-		if err := storage.AppendLocalCSV(cfg.Storage.LocalCSVPath, entry); err != nil {
+		formatHint := fmt.Sprintf("%s<%d números>", cfg.Router.PasswordPrefix, cfg.Router.PasswordDigitCount)
+		if err := storage.UpdateLocalSpreadsheet(cfg.Storage.LocalCSVPath, entry, formatHint); err != nil {
 			summary.CSVStatus = "ERRO: " + err.Error()
-			AppendLog("CSV AVISO: %v", err)
+			AppendLog("PLANILHA LOCAL AVISO: %v", err)
 		} else {
 			summary.CSVStatus = "OK"
-			AppendLog("CSV OK: Gravado em %s", cfg.Storage.LocalCSVPath)
+			AppendLog("PLANILHA LOCAL OK: Gravado em %s", cfg.Storage.LocalCSVPath)
 		}
 	}
 

@@ -98,6 +98,24 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 		writeJSON(w, 200, map[string]any{"ssids": ssids})
 	})
 
+	mux.HandleFunc("/api/browse-image", func(w http.ResponseWriter, r *http.Request) {
+		p, err := BrowseImageFile(r.URL.Query().Get("current"))
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]string{"path": p})
+	})
+
+	mux.HandleFunc("/api/browse-spreadsheet", func(w http.ResponseWriter, r *http.Request) {
+		p, err := BrowseSpreadsheetFile(r.URL.Query().Get("current"))
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]string{"path": p})
+	})
+
 	mux.HandleFunc("/api/preview.png", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		pngBytes, err := wallpaper.RenderToPNGBytes(wallpaper.RenderOptions{

@@ -123,7 +123,7 @@ func DefaultConfig() *AppConfig {
 		},
 		Storage: StorageConfig{
 			LocalCSVEnabled: true,
-			LocalCSVPath:    filepath.Join(dir, "historico_wifi.csv"),
+			LocalCSVPath:    filepath.Join(dir, "wifi_clientes.xlsx"),
 			GoogleSheetsURL: "",
 		},
 		Schedule: ScheduleConfig{
