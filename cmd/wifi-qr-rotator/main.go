@@ -7,10 +7,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/config"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/rotator"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/scheduler"
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/updater"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/wallpaper"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/webui"
 )
@@ -40,8 +42,34 @@ func performUninstall() error {
 	return nil
 }
 
+func tryBackgroundAutoUpdate(exePath string) {
+	cfg, err := config.Load()
+	if err != nil || !cfg.AutoUpdate {
+		return
+	}
+	today := time.Now().Format("2006-01-02")
+	if cfg.State.LastUpdateCheck == today {
+		return
+	}
+	cfg.State.LastUpdateCheck = today
+	_ = config.Save(cfg)
+
+	info, err := updater.Apply(exePath, Version)
+	if err != nil {
+		rotator.AppendLog("AUTO-UPDATE AVISO: %v", err)
+		return
+	}
+	if info.HasUpdate {
+		rotator.AppendLog("AUTO-UPDATE OK: Atualizado silenciosamente de %s para %s (entra em vigor na proxima execucao).", Version, info.LatestVersion)
+	}
+}
+
 func main() {
 	exePath, _ := os.Executable()
+	// Limpa binario .old de atualizacoes anteriores (se houver)
+	if exePath != "" {
+		_ = os.Remove(exePath + ".old")
+	}
 
 	if len(os.Args) < 2 {
 		if err := webui.Start(Version, exePath, performUninstall); err != nil {
@@ -66,7 +94,23 @@ func main() {
 
 		if _, err := rotator.Execute(*force, *reason); err != nil {
 			rotator.AppendLog("ERRO RUN: %v", err)
+			tryBackgroundAutoUpdate(exePath)
 			os.Exit(1)
+		}
+		tryBackgroundAutoUpdate(exePath)
+
+	case "update":
+		info, err := updater.Apply(exePath, Version)
+		if err != nil {
+			rotator.AppendLog("ERRO UPDATE: %v", err)
+			fmt.Fprintf(os.Stderr, "Erro ao atualizar: %v\n", err)
+			os.Exit(1)
+		}
+		if info.HasUpdate {
+			rotator.AppendLog("UPDATE CLI OK: Atualizado de %s para %s.", Version, info.LatestVersion)
+			fmt.Printf("Atualizado com sucesso para %s!\n", info.LatestVersion)
+		} else {
+			fmt.Printf("Ja esta na versao mais recente (%s).\n", Version)
 		}
 
 	case "uninstall":
@@ -79,7 +123,7 @@ func main() {
 		fmt.Printf("wifi-qr-rotator %s\n", Version)
 
 	default:
-		fmt.Printf("Uso: wifi-qr-rotator [setup | run [--force] | uninstall | version]\n")
+		fmt.Printf("Uso: wifi-qr-rotator [setup | run [--force] | update | uninstall | version]\n")
 		os.Exit(2)
 	}
 }

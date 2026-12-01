@@ -11,11 +11,13 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/config"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/rotator"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/router"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/scheduler"
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/updater"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/wallpaper"
 )
 
@@ -143,7 +145,8 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 			return
 		}
 		var req struct {
-			Router struct {
+			AutoUpdate bool `json:"auto_update"`
+			Router     struct {
 				Model              string `json:"model"`
 				IP                 string `json:"ip"`
 				Username           string `json:"username"`
@@ -175,6 +178,7 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 			return
 		}
 
+		cfg.AutoUpdate = req.AutoUpdate
 		cfg.Router.Model = "zte_f6201b"
 		cfg.Router.IP = req.Router.IP
 		cfg.Router.Username = req.Router.Username
@@ -252,6 +256,48 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 		}
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = w.Write([]byte(strings.Join(lines, "\n")))
+	})
+
+	mux.HandleFunc("/api/check-update", func(w http.ResponseWriter, r *http.Request) {
+		info, err := updater.Check(version)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, info)
+	})
+
+	mux.HandleFunc("/api/apply-update", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+			return
+		}
+		info, err := updater.Apply(exePath, version)
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		if !info.HasUpdate {
+			writeJSON(w, 200, map[string]any{
+				"updated": false,
+				"message": fmt.Sprintf("Você já está na versão mais recente (%s).", version),
+			})
+			return
+		}
+		rotator.AppendLog("UPDATE OK: Atualizado de %s para %s via interface web.", version, info.LatestVersion)
+		writeJSON(w, 200, map[string]any{
+			"updated":        true,
+			"latest_version": info.LatestVersion,
+			"message":        fmt.Sprintf("Atualizado para %s! Reabrindo o painel na nova versão...", info.LatestVersion),
+		})
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		go func() {
+			time.Sleep(700 * time.Millisecond)
+			_ = exec.Command(exePath, "setup").Start()
+			os.Exit(0)
+		}()
 	})
 
 	mux.HandleFunc("/api/uninstall", func(w http.ResponseWriter, r *http.Request) {

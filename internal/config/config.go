@@ -54,17 +54,19 @@ type ScheduleConfig struct {
 }
 
 type State struct {
-	LastPassword string `json:"last_password"`
-	LastSlot     string `json:"last_slot"`
-	LastRotated  string `json:"last_rotated"`
+	LastPassword    string `json:"last_password"`
+	LastSlot        string `json:"last_slot"`
+	LastRotated     string `json:"last_rotated"`
+	LastUpdateCheck string `json:"last_update_check"`
 }
 
 type AppConfig struct {
-	Router    RouterConfig    `json:"router"`
-	Wallpaper WallpaperConfig `json:"wallpaper"`
-	Storage   StorageConfig   `json:"storage"`
-	Schedule  ScheduleConfig  `json:"schedule"`
-	State     State           `json:"state"`
+	AutoUpdate bool            `json:"auto_update"`
+	Router     RouterConfig    `json:"router"`
+	Wallpaper  WallpaperConfig `json:"wallpaper"`
+	Storage    StorageConfig   `json:"storage"`
+	Schedule   ScheduleConfig  `json:"schedule"`
+	State      State           `json:"state"`
 }
 
 func DataDir() (string, error) {
@@ -102,6 +104,7 @@ func LogPath() (string, error) {
 func DefaultConfig() *AppConfig {
 	dir, _ := DataDir()
 	return &AppConfig{
+		AutoUpdate: true,
 		Router: RouterConfig{
 			Model:              "zte_f6201b",
 			IP:                 "192.168.1.1",

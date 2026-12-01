@@ -61,6 +61,9 @@
   .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 10px; display: none; white-space: pre-wrap; }
   .msg.ok { display: block; background: #123322; border: 1px solid var(--ok); color: #b8f5d0; }
   .msg.err { display: block; background: #3b1717; border: 1px solid var(--danger); color: #ffd0d0; }
+  .update-banner { display: none; align-items: center; justify-content: space-between; gap: 12px; background: #1c3318; border: 1px solid var(--accent); border-radius: 12px; padding: 12px 16px; margin-bottom: 16px; }
+  .update-banner.show { display: flex; flex-wrap: wrap; }
+  .update-banner a { color: var(--accent); font-size: 12.5px; }
   pre.logs { background: #0a100d; border: 1px solid var(--card-border); border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; font-size: 11.5px; color: #b8c9bf; white-space: pre-wrap; }
   .hint { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
   @media (max-width: 860px) { .grid, .status-bar { grid-template-columns: 1fr; } }
@@ -69,12 +72,24 @@
 <body>
 <div class="wrap">
   <header>
-    <h1>Wi-Fi QR Rotator <span class="badge" id="verBadge">v1.0</span></h1>
+    <h1>Wi-Fi QR Rotator <span class="badge" id="verBadge">v1.2</span></h1>
     <div class="btns" style="margin:0">
+      <button class="btn-sec" id="btnCheckUpd" onclick="checkUpdate(true)">Verificar Atualizações</button>
       <button class="btn-sec" onclick="runNow()">Trocar Senha Agora</button>
       <button class="btn-primary" onclick="saveConfig()">Salvar e Ativar</button>
     </div>
   </header>
+
+  <div id="updateBanner" class="update-banner">
+    <div>
+      <strong id="updTitle">Nova versão disponível!</strong>
+      <div class="hint" id="updSub" style="margin-top:2px"></div>
+    </div>
+    <div class="btns" style="margin:0;align-items:center">
+      <a id="updLink" href="#" target="_blank" rel="noopener">Ver novidades</a>
+      <button class="btn-primary" id="btnApplyUpd" onclick="applyUpdate()">Atualizar Agora</button>
+    </div>
+  </div>
 
   <div class="status-bar">
     <div class="stat"><div class="lbl">Senha Atual</div><div class="val" id="stPass">—</div></div>
@@ -166,6 +181,7 @@
           <div class="days" id="daysWrap"></div>
         </div>
         <label class="check"><input type="checkbox" id="scRetry" checked /> Retry automático (+90 min) caso o PC ligue mais tarde</label>
+        <label class="check"><input type="checkbox" id="appAutoUpd" checked /> Atualizar o programa automaticamente em segundo plano quando sair versão nova</label>
       </div>
     </div>
 
@@ -259,6 +275,7 @@ function showMsg(id, ok, text) {
 function collectPayload() {
   const times = document.getElementById('scTimes').value.split(',').map(s => s.trim()).filter(Boolean);
   return {
+    auto_update: document.getElementById('appAutoUpd').checked,
     router: {
       model: 'zte_f6201b',
       ip: document.getElementById('rIp').value.trim(),
@@ -333,10 +350,66 @@ async function loadConfig() {
   document.getElementById('scMode').value = c.schedule.mode || '6h';
   document.getElementById('scTimes').value = (c.schedule.times || ['09:00','15:00']).join(', ');
   document.getElementById('scRetry').checked = !!c.schedule.auto_retry;
+  document.getElementById('appAutoUpd').checked = (c.auto_update !== false);
   selectedDays = new Set(c.schedule.days && c.schedule.days.length ? c.schedule.days : ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']);
   renderDays();
   refreshPreview();
   loadLogs();
+  checkUpdate(false);
+}
+
+async function checkUpdate(manual) {
+  const btn = document.getElementById('btnCheckUpd');
+  if (manual) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+  try {
+    const r = await fetch('/api/check-update');
+    const d = await r.json();
+    if (!r.ok) {
+      if (manual) showMsg('globalMsg', false, 'Falha ao verificar atualizações: ' + (d.error || r.status));
+      return;
+    }
+    const banner = document.getElementById('updateBanner');
+    if (d.has_update) {
+      document.getElementById('updTitle').textContent = `Nova versão disponível: ${d.latest_version} (atual: ${d.current_version})`;
+      document.getElementById('updSub').textContent = 'Download verificado com SHA-256 direto do GitHub Releases.';
+      document.getElementById('updLink').href = d.release_url || '#';
+      banner.classList.add('show');
+    } else {
+      banner.classList.remove('show');
+      if (manual) showMsg('globalMsg', true, `Você já está na versão mais recente (${d.current_version}).`);
+    }
+  } catch (e) {
+    if (manual) showMsg('globalMsg', false, 'Erro ao verificar atualizações: ' + String(e));
+  } finally {
+    if (manual) { btn.disabled = false; btn.textContent = 'Verificar Atualizações'; }
+  }
+}
+
+async function applyUpdate() {
+  const btn = document.getElementById('btnApplyUpd');
+  btn.disabled = true;
+  btn.textContent = 'Baixando e validando SHA-256...';
+  try {
+    const r = await fetch('/api/apply-update', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) {
+      showMsg('globalMsg', false, 'Erro ao atualizar: ' + (d.error || r.status));
+      btn.disabled = false;
+      btn.textContent = 'Atualizar Agora';
+      return;
+    }
+    showMsg('globalMsg', true, d.message || 'Atualizado! Uma nova aba será aberta automaticamente na versão nova.');
+    if (d.updated) {
+      btn.textContent = 'Atualizado! Pode fechar esta aba.';
+    } else {
+      btn.disabled = false;
+      btn.textContent = 'Atualizar Agora';
+    }
+  } catch (e) {
+    showMsg('globalMsg', false, String(e));
+    btn.disabled = false;
+    btn.textContent = 'Atualizar Agora';
+  }
 }
 
 async function testRouter() {
