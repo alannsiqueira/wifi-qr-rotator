@@ -87,10 +87,14 @@ func TestWebUIProfileExportAndImportPreservesCredentials(t *testing.T) {
 
 	cfg := config.DefaultConfig()
 	cfg.Router.IP = "192.168.10.1"
-	cfg.Router.SSID = "franquia_padrao"
+	cfg.Router.SSID = "filial_blumenau"
+	cfg.Storage.GoogleSheetsURL = "https://script.google.com/macros/s/segredo/exec"
 	cfg.Wallpaper.CardTitle = "Wi-Fi Franquia"
 	if err := cfg.SetRouterPassword("SenhaLocalLoja!"); err != nil {
 		t.Fatalf("SetRouterPassword falhou: %v", err)
+	}
+	if err := cfg.SetGoogleSheetsToken("tok_filial_777"); err != nil {
+		t.Fatalf("SetGoogleSheetsToken falhou: %v", err)
 	}
 	if err := config.Save(cfg); err != nil {
 		t.Fatalf("Save falhou: %v", err)
@@ -98,7 +102,7 @@ func TestWebUIProfileExportAndImportPreservesCredentials(t *testing.T) {
 
 	h := NewHandler("v2.0.3-test", "", func() error { return nil })
 
-	// 1. Exportar perfil
+	// 1. Exportar perfil (deve remover credenciais, tokens, SSID da filial e planilha)
 	expReq := httptest.NewRequest(http.MethodGet, "/api/profile/export", nil)
 	expRec := httptest.NewRecorder()
 	h.ServeHTTP(expRec, expReq)
@@ -106,11 +110,14 @@ func TestWebUIProfileExportAndImportPreservesCredentials(t *testing.T) {
 		t.Fatalf("GET /api/profile/export status=%d", expRec.Code)
 	}
 	exported := expRec.Body.Bytes()
-	if strings.Contains(string(exported), "SenhaLocalLoja") || strings.Contains(string(exported), "192.168.10.1") {
-		t.Error("perfil exportado vazou credenciais ou IP local")
+	expText := string(exported)
+	for _, forbidden := range []string{"SenhaLocalLoja", cfg.Router.PasswordEncrypted, "tok_filial_777", cfg.Storage.GoogleSheetsToken, "filial_blumenau", "script.google.com"} {
+		if forbidden != "" && strings.Contains(expText, forbidden) {
+			t.Errorf("perfil exportado vazou dado local sensível: %q", forbidden)
+		}
 	}
 
-	// 2. Importar perfil com novo título e confirmar que a senha local não foi apagada
+	// 2. Importar perfil com novo título e confirmar que credenciais, SSID e planilha locais foram preservados
 	mod := bytes.ReplaceAll(exported, []byte("Wi-Fi Franquia"), []byte("Wi-Fi Loja Nova"))
 	impReq := httptest.NewRequest(http.MethodPost, "/api/profile/import", bytes.NewReader(mod))
 	impRec := httptest.NewRecorder()
@@ -130,8 +137,11 @@ func TestWebUIProfileExportAndImportPreservesCredentials(t *testing.T) {
 	if err != nil || gotPass != "SenhaLocalLoja!" {
 		t.Errorf("senha local não foi preservada após import: got=%q err=%v", gotPass, err)
 	}
-	if reloaded.Router.IP != "192.168.10.1" {
-		t.Errorf("IP local alterado indevidamente: %q", reloaded.Router.IP)
+	if reloaded.Router.SSID != "filial_blumenau" {
+		t.Errorf("SSID da filial alterado indevidamente: %q", reloaded.Router.SSID)
+	}
+	if reloaded.Storage.GoogleSheetsURL != "https://script.google.com/macros/s/segredo/exec" {
+		t.Errorf("GoogleSheetsURL alterado indevidamente: %q", reloaded.Storage.GoogleSheetsURL)
 	}
 }
 
