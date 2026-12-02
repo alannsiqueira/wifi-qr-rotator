@@ -1,6 +1,7 @@
 # Binarios e builds locais
 *.exe
 *.dll
+*.syso
 dist/
 build/
 

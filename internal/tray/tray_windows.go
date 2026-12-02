@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/assets"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/config"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/plaque"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/rotator"
@@ -17,57 +18,65 @@ import (
 )
 
 var (
-	user32               = windows.NewLazySystemDLL("user32.dll")
-	shell32              = windows.NewLazySystemDLL("shell32.dll")
-	kernel32             = windows.NewLazySystemDLL("kernel32.dll")
-	procRegisterClassExW = user32.NewProc("RegisterClassExW")
-	procCreateWindowExW  = user32.NewProc("CreateWindowExW")
-	procDefWindowProcW   = user32.NewProc("DefWindowProcW")
-	procDestroyWindow    = user32.NewProc("DestroyWindow")
-	procGetMessageW      = user32.NewProc("GetMessageW")
-	procTranslateMessage = user32.NewProc("TranslateMessage")
-	procDispatchMessageW = user32.NewProc("DispatchMessageW")
-	procPostQuitMessage  = user32.NewProc("PostQuitMessage")
-	procLoadIconW        = user32.NewProc("LoadIconW")
-	procCreatePopupMenu  = user32.NewProc("CreatePopupMenu")
-	procAppendMenuW      = user32.NewProc("AppendMenuW")
-	procTrackPopupMenu   = user32.NewProc("TrackPopupMenu")
-	procDestroyMenu      = user32.NewProc("DestroyMenu")
-	procGetCursorPos     = user32.NewProc("GetCursorPos")
-	procSetForegroundWnd = user32.NewProc("SetForegroundWindow")
-	procOpenClipboard    = user32.NewProc("OpenClipboard")
-	procEmptyClipboard   = user32.NewProc("EmptyClipboard")
-	procSetClipboardData = user32.NewProc("SetClipboardData")
-	procCloseClipboard   = user32.NewProc("CloseClipboard")
-	procShellNotifyIconW = shell32.NewProc("Shell_NotifyIconW")
-	procGetModuleHandleW = kernel32.NewProc("GetModuleHandleW")
-	procGlobalAlloc      = kernel32.NewProc("GlobalAlloc")
-	procGlobalLock       = kernel32.NewProc("GlobalLock")
-	procGlobalUnlock     = kernel32.NewProc("GlobalUnlock")
+	user32                       = windows.NewLazySystemDLL("user32.dll")
+	shell32                      = windows.NewLazySystemDLL("shell32.dll")
+	kernel32                     = windows.NewLazySystemDLL("kernel32.dll")
+	procRegisterClassExW         = user32.NewProc("RegisterClassExW")
+	procCreateWindowExW          = user32.NewProc("CreateWindowExW")
+	procDefWindowProcW           = user32.NewProc("DefWindowProcW")
+	procDestroyWindow            = user32.NewProc("DestroyWindow")
+	procGetMessageW              = user32.NewProc("GetMessageW")
+	procTranslateMessage         = user32.NewProc("TranslateMessage")
+	procDispatchMessageW         = user32.NewProc("DispatchMessageW")
+	procPostQuitMessage          = user32.NewProc("PostQuitMessage")
+	procLoadIconW                = user32.NewProc("LoadIconW")
+	procCreateIconFromResourceEx = user32.NewProc("CreateIconFromResourceEx")
+	procDestroyIcon              = user32.NewProc("DestroyIcon")
+	procGetSystemMetrics         = user32.NewProc("GetSystemMetrics")
+	procCreatePopupMenu          = user32.NewProc("CreatePopupMenu")
+	procAppendMenuW              = user32.NewProc("AppendMenuW")
+	procTrackPopupMenu           = user32.NewProc("TrackPopupMenu")
+	procDestroyMenu              = user32.NewProc("DestroyMenu")
+	procGetCursorPos             = user32.NewProc("GetCursorPos")
+	procSetForegroundWnd         = user32.NewProc("SetForegroundWindow")
+	procOpenClipboard            = user32.NewProc("OpenClipboard")
+	procEmptyClipboard           = user32.NewProc("EmptyClipboard")
+	procSetClipboardData         = user32.NewProc("SetClipboardData")
+	procCloseClipboard           = user32.NewProc("CloseClipboard")
+	procShellNotifyIconW         = shell32.NewProc("Shell_NotifyIconW")
+	procGetModuleHandleW         = kernel32.NewProc("GetModuleHandleW")
+	procGlobalAlloc              = kernel32.NewProc("GlobalAlloc")
+	procGlobalLock               = kernel32.NewProc("GlobalLock")
+	procGlobalUnlock             = kernel32.NewProc("GlobalUnlock")
 )
 
 const (
-	wmDestroy     = 0x0002
-	wmCommand     = 0x0111
-	wmUser        = 0x0400
-	wmTrayIcon    = wmUser + 1
-	wmLButtonDbl  = 0x0203
-	wmRButtonUp   = 0x0205
-	nimAdd        = 0x00000000
-	nimModify     = 0x00000001
-	nimDelete     = 0x00000002
-	nifMessage    = 0x00000001
-	nifIcon       = 0x00000002
-	nifTip        = 0x00000004
-	nifInfo       = 0x00000010
-	niifInfo      = 0x00000001
-	mfString      = 0x00000000
-	mfSeparator   = 0x00000800
+	wmDestroy      = 0x0002
+	wmCommand      = 0x0111
+	wmUser         = 0x0400
+	wmTrayIcon     = wmUser + 1
+	wmLButtonDbl   = 0x0203
+	wmRButtonUp    = 0x0205
+	nimAdd         = 0x00000000
+	nimModify      = 0x00000001
+	nimDelete      = 0x00000002
+	nifMessage     = 0x00000001
+	nifIcon        = 0x00000002
+	nifTip         = 0x00000004
+	nifInfo        = 0x00000010
+	niifInfo       = 0x00000001
+	mfString       = 0x00000000
+	mfSeparator    = 0x00000800
 	tpmBottomAlign = 0x0020
-	tpmLeftAlign  = 0x0000
-	idiApp        = 32512
-	cfUnicodeText = 13
-	gmemMoveable  = 0x0002
+	tpmLeftAlign   = 0x0000
+	idiApp         = 32512
+	smCxIcon       = 11
+	smCyIcon       = 12
+	smCxSmIcon     = 49
+	smCySmIcon     = 50
+	lrDefaultColor = 0x00000000
+	cfUnicodeText  = 13
+	gmemMoveable   = 0x0002
 
 	cmdCopyPass = 1001
 	cmdRotate   = 1002
@@ -303,6 +312,30 @@ func wndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
 	return ret
 }
 
+func loadEmbeddedIcon(desiredW, desiredH int) uintptr {
+	if desiredW <= 0 {
+		desiredW = 16
+	}
+	if desiredH <= 0 {
+		desiredH = 16
+	}
+	frame, _, err := assets.SelectICOFrame(assets.AppIconICO, desiredW)
+	if err != nil || len(frame) == 0 {
+		return 0
+	}
+	h, _, _ := procCreateIconFromResourceEx.Call(
+		uintptr(unsafe.Pointer(&frame[0])),
+		uintptr(len(frame)),
+		1,
+		0x00030000,
+		uintptr(desiredW),
+		uintptr(desiredH),
+		lrDefaultColor,
+	)
+	runtime.KeepAlive(frame)
+	return h
+}
+
 // Run inicia o icone discreto na bandeja do Windows (bloqueante ate o usuario clicar em Sair).
 func Run(exePath string) error {
 	runtime.LockOSThread()
@@ -310,16 +343,36 @@ func Run(exePath string) error {
 
 	trayExePath = exePath
 	hInst, _, _ := procGetModuleHandleW.Call(0)
-	hIcon, _, _ := procLoadIconW.Call(0, idiApp)
-	trayIcon = hIcon
+
+	smW, _, _ := procGetSystemMetrics.Call(smCxSmIcon)
+	smH, _, _ := procGetSystemMetrics.Call(smCySmIcon)
+	lgW, _, _ := procGetSystemMetrics.Call(smCxIcon)
+	lgH, _, _ := procGetSystemMetrics.Call(smCyIcon)
+
+	hIconSm := loadEmbeddedIcon(int(smW), int(smH))
+	hIconLg := loadEmbeddedIcon(int(lgW), int(lgH))
+	if hIconSm != 0 {
+		defer procDestroyIcon.Call(hIconSm)
+	}
+	if hIconLg != 0 {
+		defer procDestroyIcon.Call(hIconLg)
+	}
+	if hIconSm == 0 {
+		hIconSm, _, _ = procLoadIconW.Call(0, idiApp)
+	}
+	if hIconLg == 0 {
+		hIconLg = hIconSm
+	}
+	trayIcon = hIconSm
 
 	className, _ := windows.UTF16PtrFromString("WifiQrRotatorTrayClass")
 	wc := wndClassExW{
 		CbSize:        uint32(unsafe.Sizeof(wndClassExW{})),
 		LpfnWndProc:   syscall.NewCallback(wndProc),
 		HInstance:     hInst,
-		HIcon:         hIcon,
+		HIcon:         hIconLg,
 		LpszClassName: className,
+		HIconSm:       hIconSm,
 	}
 	procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
 
@@ -341,7 +394,7 @@ func Run(exePath string) error {
 	nid.UID = 1
 	nid.UFlags = nifMessage | nifIcon | nifTip
 	nid.UCallbackMessage = wmTrayIcon
-	nid.HIcon = hIcon
+	nid.HIcon = hIconSm
 	copyUTF16Fixed(nid.SzTip[:], "Wi-Fi QR Rotator — Clique direito para opções")
 	procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&nid)))
 

@@ -45,6 +45,7 @@ jobs:
           $env:GOOS = "windows"
           $env:GOARCH = "amd64"
           $env:CGO_ENABLED = "0"
+          go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico internal\assets\icon.ico -o cmd\wifi-qr-rotator\rsrc_windows_amd64.syso
           go build -trimpath -ldflags "-s -w -H=windowsgui -X main.Version=$tag" -o dist\wifi-qr-rotator.exe .\cmd\wifi-qr-rotator
           $hash = (Get-FileHash dist\wifi-qr-rotator.exe -Algorithm SHA256).Hash.ToLower()
           "$hash  wifi-qr-rotator.exe" | Out-File -FilePath dist\SHA256SUMS.txt -Encoding ASCII -NoNewline
