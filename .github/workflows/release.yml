@@ -50,6 +50,17 @@ jobs:
           "$hash  wifi-qr-rotator.exe" | Out-File -FilePath dist\SHA256SUMS.txt -Encoding ASCII -NoNewline
           Write-Host "Build OK: dist\wifi-qr-rotator.exe ($tag | $hash)"
 
+          # Gerar manifestos winget preenchidos com versao e SHA-256 reais
+          $verNum = $tag.TrimStart('v')
+          if (Test-Path "winget\manifests") {
+            New-Item -ItemType Directory -Force -Path dist\winget | Out-Null
+            Get-ChildItem "winget\manifests\*.yaml" | ForEach-Object {
+              $txt = (Get-Content $_.FullName -Raw) -replace '__VERSION__', $verNum -replace '__SHA256__', $hash.ToUpper()
+              Set-Content -Path (Join-Path dist\winget $_.Name) -Value $txt -Encoding UTF8 -NoNewline
+            }
+            Compress-Archive -Path dist\winget\* -DestinationPath dist\winget-manifests.zip -Force
+          }
+
       - name: Publicar GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
@@ -60,3 +71,4 @@ jobs:
           files: |
             dist/wifi-qr-rotator.exe
             dist/SHA256SUMS.txt
+            dist/winget-manifests.zip

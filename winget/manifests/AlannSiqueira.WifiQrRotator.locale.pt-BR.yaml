@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.6.0.schema.json
+PackageIdentifier: AlannSiqueira.WifiQrRotator
+PackageVersion: __VERSION__
+PackageLocale: pt-BR
+Publisher: Alann Siqueira
+PublisherUrl: https://github.com/alannsiqueira
+PublisherSupportUrl: https://github.com/alannsiqueira/wifi-qr-rotator/issues
+PackageName: Wi-Fi QR Rotator
+PackageUrl: https://github.com/alannsiqueira/wifi-qr-rotator
+License: MIT
+ShortDescription: Rotação automática de senha Wi-Fi de clientes + papel de parede dinâmico com QR Code offline, Excel formatado e Placa A4 PDF.
+Tags:
+  - wifi
+  - qrcode
+  - wallpaper
+  - router
+  - zte
+  - huawei
+  - excel
+ManifestType: defaultLocale
+ManifestVersion: 1.6.0
