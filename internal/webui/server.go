@@ -54,7 +54,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func Start(version string, exePath string, uninstallFn func() error) error {
+// NewHandler cria o roteador HTTP do painel web (também utilizado nos testes automatizados).
+func NewHandler(version string, exePath string, uninstallFn func() error) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -551,11 +552,34 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 		writeJSON(w, 200, map[string]string{"message": "Tarefa agendada removida, atalhos limpos e papel de parede original restaurado!"})
 	})
 
+	return mux
+}
+
+// OpenBrowser abre uma URL local no navegador padrão do Windows.
+func OpenBrowser(urlStr string) {
+	_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", urlStr).Start()
+}
+
+// StartBackground sobe o servidor web local em segundo plano (reutilizável pela bandeja sem duplicar processos).
+func StartBackground(version string, exePath string, uninstallFn func() error) (string, func(), error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", nil, err
+	}
+	srv := &http.Server{Handler: NewHandler(version, exePath, uninstallFn)}
+	go func() {
+		_ = srv.Serve(ln)
+	}()
+	urlStr := fmt.Sprintf("http://%s", ln.Addr().String())
+	return urlStr, func() { _ = srv.Close() }, nil
+}
+
+func Start(version string, exePath string, uninstallFn func() error) error {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}
 	urlStr := fmt.Sprintf("http://%s", ln.Addr().String())
-	_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", urlStr).Start()
-	return http.Serve(ln, mux)
+	OpenBrowser(urlStr)
+	return http.Serve(ln, NewHandler(version, exePath, uninstallFn))
 }

@@ -90,7 +90,10 @@ func main() {
 		}
 
 	case "tray":
-		if err := tray.Run(exePath); err != nil {
+		openSetup := func() (string, func(), error) {
+			return webui.StartBackground(Version, exePath, performUninstall)
+		}
+		if err := tray.Run(exePath, openSetup); err != nil {
 			rotator.AppendLog("ERRO TRAY: %v", err)
 			os.Exit(1)
 		}

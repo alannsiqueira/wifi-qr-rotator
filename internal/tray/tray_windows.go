@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"syscall"
 	"unsafe"
 
@@ -22,13 +23,16 @@ var (
 	shell32                      = windows.NewLazySystemDLL("shell32.dll")
 	kernel32                     = windows.NewLazySystemDLL("kernel32.dll")
 	procRegisterClassExW         = user32.NewProc("RegisterClassExW")
+	procUnregisterClassW         = user32.NewProc("UnregisterClassW")
 	procCreateWindowExW          = user32.NewProc("CreateWindowExW")
 	procDefWindowProcW           = user32.NewProc("DefWindowProcW")
 	procDestroyWindow            = user32.NewProc("DestroyWindow")
 	procGetMessageW              = user32.NewProc("GetMessageW")
 	procTranslateMessage         = user32.NewProc("TranslateMessage")
 	procDispatchMessageW         = user32.NewProc("DispatchMessageW")
+	procPostMessageW             = user32.NewProc("PostMessageW")
 	procPostQuitMessage          = user32.NewProc("PostQuitMessage")
+	procRegisterWindowMessageW   = user32.NewProc("RegisterWindowMessageW")
 	procLoadIconW                = user32.NewProc("LoadIconW")
 	procCreateIconFromResourceEx = user32.NewProc("CreateIconFromResourceEx")
 	procDestroyIcon              = user32.NewProc("DestroyIcon")
@@ -51,12 +55,15 @@ var (
 )
 
 const (
+	wmNull         = 0x0000
 	wmDestroy      = 0x0002
 	wmCommand      = 0x0111
 	wmUser         = 0x0400
 	wmTrayIcon     = wmUser + 1
 	wmLButtonDbl   = 0x0203
 	wmRButtonUp    = 0x0205
+	wsExToolWindow = 0x00000080
+	wsPopup        = 0x80000000
 	nimAdd         = 0x00000000
 	nimModify      = 0x00000001
 	nimDelete      = 0x00000002
@@ -67,8 +74,9 @@ const (
 	niifInfo       = 0x00000001
 	mfString       = 0x00000000
 	mfSeparator    = 0x00000800
-	tpmBottomAlign = 0x0020
 	tpmLeftAlign   = 0x0000
+	tpmRightButton = 0x0002
+	tpmBottomAlign = 0x0020
 	idiApp         = 32512
 	smCxIcon       = 11
 	smCyIcon       = 12
@@ -78,12 +86,18 @@ const (
 	cfUnicodeText  = 13
 	gmemMoveable   = 0x0002
 
+	trayMutexName = "Local\\WifiQrRotatorTrayMutex"
+	trayClassName = "WifiQrRotatorTrayClass"
+
 	cmdCopyPass = 1001
 	cmdRotate   = 1002
 	cmdPlaque   = 1003
 	cmdSetup    = 1004
 	cmdExit     = 1005
 )
+
+// OpenSetupFunc sobe (sob demanda) o servidor do painel web e devolve (url, closeFn, err).
+type OpenSetupFunc func() (string, func(), error)
 
 type wndClassExW struct {
 	CbSize        uint32
@@ -134,12 +148,25 @@ type notifyIconDataW struct {
 }
 
 var (
-	trayExePath string
-	trayHwnd    uintptr
-	trayIcon    uintptr
+	trayMu           sync.Mutex
+	trayExePath      string
+	trayHwnd         uintptr
+	trayIcon         uintptr
+	wmTaskbarCreated uintptr
+
+	setupMu      sync.Mutex
+	setupStarter OpenSetupFunc
+	setupURL     string
+	setupCloseFn func()
 )
 
 func copyUTF16Fixed(dst []uint16, src string) {
+	if len(dst) == 0 {
+		return
+	}
+	for i := range dst {
+		dst[i] = 0
+	}
 	u, err := windows.UTF16FromString(src)
 	if err != nil {
 		return
@@ -180,18 +207,42 @@ func setClipboardText(text string) bool {
 	return res != 0
 }
 
+func addTrayIcon(hwnd, hIcon uintptr) bool {
+	var nid notifyIconDataW
+	nid.CbSize = uint32(unsafe.Sizeof(nid))
+	nid.HWnd = hwnd
+	nid.UID = 1
+	nid.UFlags = nifMessage | nifIcon | nifTip
+	nid.UCallbackMessage = wmTrayIcon
+	nid.HIcon = hIcon
+	copyUTF16Fixed(nid.SzTip[:], "Wi-Fi QR Rotator — Clique direito para opções")
+	ret, _, _ := procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&nid)))
+	return ret != 0
+}
+
+func deleteTrayIcon(hwnd uintptr) bool {
+	var nid notifyIconDataW
+	nid.CbSize = uint32(unsafe.Sizeof(nid))
+	nid.HWnd = hwnd
+	nid.UID = 1
+	ret, _, _ := procShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&nid)))
+	return ret != 0
+}
+
 func showBalloon(title, body string) {
-	if trayHwnd == 0 {
+	trayMu.Lock()
+	hwnd := trayHwnd
+	trayMu.Unlock()
+	if hwnd == 0 {
 		return
 	}
 	var nid notifyIconDataW
 	nid.CbSize = uint32(unsafe.Sizeof(nid))
-	nid.HWnd = trayHwnd
+	nid.HWnd = hwnd
 	nid.UID = 1
-	nid.UFlags = nifInfo | nifIcon | nifTip
-	nid.HIcon = trayIcon
+	// Usa apenas NIF_INFO para não redesenhar/piscar o ícone da bandeja durante notificações.
+	nid.UFlags = nifInfo
 	nid.DwInfoFlags = niifInfo
-	copyUTF16Fixed(nid.SzTip[:], "Wi-Fi QR Rotator")
 	copyUTF16Fixed(nid.SzInfoTitle[:], title)
 	copyUTF16Fixed(nid.SzInfo[:], body)
 	procShellNotifyIconW.Call(nimModify, uintptr(unsafe.Pointer(&nid)))
@@ -229,7 +280,47 @@ func showContextMenu(hwnd uintptr) {
 	var pt point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	procSetForegroundWnd.Call(hwnd)
-	procTrackPopupMenu.Call(hMenu, tpmLeftAlign|tpmBottomAlign, uintptr(pt.X), uintptr(pt.Y), 0, hwnd, 0)
+	procTrackPopupMenu.Call(hMenu, tpmLeftAlign|tpmBottomAlign|tpmRightButton, uintptr(pt.X), uintptr(pt.Y), 0, hwnd, 0)
+	// Correção Microsoft KB135788: evita travamento/piscada de foco na barra de tarefas ao fechar o menu.
+	procPostMessageW.Call(hwnd, wmNull, 0, 0)
+}
+
+func openSetupPanel() {
+	setupMu.Lock()
+	if setupURL != "" {
+		u := setupURL
+		setupMu.Unlock()
+		_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start()
+		return
+	}
+	starter := setupStarter
+	exe := trayExePath
+	setupMu.Unlock()
+
+	if starter != nil {
+		u, closeFn, err := starter()
+		if err != nil {
+			showBalloon("Erro ao abrir painel", err.Error())
+			return
+		}
+		setupMu.Lock()
+		if setupURL == "" {
+			setupURL = u
+			setupCloseFn = closeFn
+		} else {
+			if closeFn != nil {
+				closeFn()
+			}
+			u = setupURL
+		}
+		setupMu.Unlock()
+		_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", u).Start()
+		return
+	}
+
+	if exe != "" {
+		_ = exec.Command(exe, "setup").Start()
+	}
 }
 
 func handleCommand(cmdID uintptr) {
@@ -279,36 +370,45 @@ func handleCommand(cmdID uintptr) {
 			_ = exec.Command("rundll32", "url.dll,FileProtocolHandler", pdfPath).Start()
 		}()
 	case cmdSetup:
-		_ = exec.Command(trayExePath, "setup").Start()
+		go openSetupPanel()
 	case cmdExit:
-		procDestroyWindow.Call(trayHwnd)
+		trayMu.Lock()
+		hwnd := trayHwnd
+		trayMu.Unlock()
+		if hwnd != 0 {
+			procDestroyWindow.Call(hwnd)
+		}
 	}
 }
 
-func wndProc(hwnd uintptr, message uint32, wParam, lParam uintptr) uintptr {
+// wndProc utiliza assinatura estritamente uintptr conforme exigido por syscall.NewCallback.
+func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
+	if wmTaskbarCreated != 0 && message == wmTaskbarCreated {
+		trayMu.Lock()
+		ic := trayIcon
+		trayMu.Unlock()
+		addTrayIcon(hwnd, ic)
+		return 0
+	}
+
 	switch message {
 	case wmTrayIcon:
 		switch lParam {
 		case wmRButtonUp:
 			showContextMenu(hwnd)
-			return 0
 		case wmLButtonDbl:
 			handleCommand(cmdSetup)
-			return 0
 		}
+		return 0
 	case wmCommand:
 		handleCommand(wParam & 0xFFFF)
 		return 0
 	case wmDestroy:
-		var nid notifyIconDataW
-		nid.CbSize = uint32(unsafe.Sizeof(nid))
-		nid.HWnd = hwnd
-		nid.UID = 1
-		procShellNotifyIconW.Call(nimDelete, uintptr(unsafe.Pointer(&nid)))
+		deleteTrayIcon(hwnd)
 		procPostQuitMessage.Call(0)
 		return 0
 	}
-	ret, _, _ := procDefWindowProcW.Call(hwnd, uintptr(message), wParam, lParam)
+	ret, _, _ := procDefWindowProcW.Call(hwnd, message, wParam, lParam)
 	return ret
 }
 
@@ -336,14 +436,92 @@ func loadEmbeddedIcon(desiredW, desiredH int) uintptr {
 	return h
 }
 
-// Run inicia o icone discreto na bandeja do Windows (bloqueante ate o usuario clicar em Sair).
-func Run(exePath string) error {
+func acquireSingleInstanceMutex(name string) (windows.Handle, bool, error) {
+	namePtr, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return 0, false, err
+	}
+	h, err := windows.CreateMutex(nil, false, namePtr)
+	if err == windows.ERROR_ALREADY_EXISTS {
+		if h != 0 {
+			_ = windows.CloseHandle(h)
+		}
+		return 0, true, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	return h, false, nil
+}
+
+func createTrayWindow(classNameStr string, hInst, hIconLg, hIconSm uintptr) (uintptr, *uint16, error) {
+	className, err := windows.UTF16PtrFromString(classNameStr)
+	if err != nil {
+		return 0, nil, err
+	}
+	wc := wndClassExW{
+		CbSize:        uint32(unsafe.Sizeof(wndClassExW{})),
+		LpfnWndProc:   syscall.NewCallback(wndProc),
+		HInstance:     hInst,
+		HIcon:         hIconLg,
+		LpszClassName: className,
+		HIconSm:       hIconSm,
+	}
+	procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
+
+	// WS_EX_TOOLWINDOW + WS_POPUP (sem WS_VISIBLE) impede o Windows de exibir/piscar botão na barra de tarefas.
+	hwnd, _, callErr := procCreateWindowExW.Call(
+		wsExToolWindow,
+		uintptr(unsafe.Pointer(className)),
+		uintptr(unsafe.Pointer(className)),
+		wsPopup,
+		0, 0, 0, 0,
+		0, 0, hInst, 0,
+	)
+	if hwnd == 0 {
+		return 0, className, fmt.Errorf("falha ao criar janela da bandeja: %v", callErr)
+	}
+	return hwnd, className, nil
+}
+
+// Run inicia o ícone discreto na bandeja do Windows (instância única, bloqueante até clicar em Sair).
+func Run(exePath string, openSetupFn OpenSetupFunc) error {
+	mutexHandle, alreadyRunning, err := acquireSingleInstanceMutex(trayMutexName)
+	if err != nil {
+		return fmt.Errorf("falha ao verificar instância única da bandeja: %w", err)
+	}
+	if alreadyRunning {
+		return nil
+	}
+	defer func() { _ = windows.CloseHandle(mutexHandle) }()
+
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
-	trayExePath = exePath
-	hInst, _, _ := procGetModuleHandleW.Call(0)
+	setupMu.Lock()
+	setupStarter = openSetupFn
+	setupURL = ""
+	setupCloseFn = nil
+	setupMu.Unlock()
+	defer func() {
+		setupMu.Lock()
+		fn := setupCloseFn
+		setupCloseFn = nil
+		setupURL = ""
+		setupMu.Unlock()
+		if fn != nil {
+			fn()
+		}
+	}()
 
+	trayMu.Lock()
+	trayExePath = exePath
+	trayMu.Unlock()
+
+	tbName, _ := windows.UTF16PtrFromString("TaskbarCreated")
+	wmTaskbarCreated, _, _ = procRegisterWindowMessageW.Call(uintptr(unsafe.Pointer(tbName)))
+
+	hInst, _, _ := procGetModuleHandleW.Call(0)
 	smW, _, _ := procGetSystemMetrics.Call(smCxSmIcon)
 	smH, _, _ := procGetSystemMetrics.Call(smCySmIcon)
 	lgW, _, _ := procGetSystemMetrics.Call(smCxIcon)
@@ -363,40 +541,29 @@ func Run(exePath string) error {
 	if hIconLg == 0 {
 		hIconLg = hIconSm
 	}
+
+	trayMu.Lock()
 	trayIcon = hIconSm
+	trayMu.Unlock()
 
-	className, _ := windows.UTF16PtrFromString("WifiQrRotatorTrayClass")
-	wc := wndClassExW{
-		CbSize:        uint32(unsafe.Sizeof(wndClassExW{})),
-		LpfnWndProc:   syscall.NewCallback(wndProc),
-		HInstance:     hInst,
-		HIcon:         hIconLg,
-		LpszClassName: className,
-		HIconSm:       hIconSm,
+	hwnd, className, err := createTrayWindow(trayClassName, hInst, hIconLg, hIconSm)
+	if err != nil {
+		return err
 	}
-	procRegisterClassExW.Call(uintptr(unsafe.Pointer(&wc)))
+	defer procUnregisterClassW.Call(uintptr(unsafe.Pointer(className)), hInst)
 
-	hwnd, _, err := procCreateWindowExW.Call(
-		0,
-		uintptr(unsafe.Pointer(className)),
-		uintptr(unsafe.Pointer(className)),
-		0, 0, 0, 0, 0,
-		0, 0, hInst, 0,
-	)
-	if hwnd == 0 {
-		return fmt.Errorf("falha ao criar janela da bandeja: %v", err)
-	}
+	trayMu.Lock()
 	trayHwnd = hwnd
+	trayMu.Unlock()
+	defer func() {
+		trayMu.Lock()
+		trayHwnd = 0
+		trayMu.Unlock()
+	}()
 
-	var nid notifyIconDataW
-	nid.CbSize = uint32(unsafe.Sizeof(nid))
-	nid.HWnd = hwnd
-	nid.UID = 1
-	nid.UFlags = nifMessage | nifIcon | nifTip
-	nid.UCallbackMessage = wmTrayIcon
-	nid.HIcon = hIconSm
-	copyUTF16Fixed(nid.SzTip[:], "Wi-Fi QR Rotator — Clique direito para opções")
-	procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&nid)))
+	if !addTrayIcon(hwnd, hIconSm) {
+		rotator.AppendLog("AVISO TRAY: Shell_NotifyIconW(NIM_ADD) retornou falso (Explorer indisponível?)")
+	}
 
 	var m msg
 	for {
