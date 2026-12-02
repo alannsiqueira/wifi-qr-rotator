@@ -20,7 +20,7 @@ func TestGenerateA4PDFBytesAndFile(t *testing.T) {
 		t.Fatalf("GenerateA4PDFBytes falhou: %v", err)
 	}
 	if !bytes.HasPrefix(pdfBytes, []byte("%PDF-")) || !bytes.Contains(pdfBytes, []byte("%%EOF")) {
-		t.Error("saída não contém cabeçalho %PDF- e rodapé %%EOF válidos")
+		t.Error("saída não contém cabeçalho PDF e marcador EOF válidos")
 	}
 	if len(pdfBytes) < 1500 {
 		t.Errorf("PDF muito pequeno (%d bytes), possível falha de renderização", len(pdfBytes))
