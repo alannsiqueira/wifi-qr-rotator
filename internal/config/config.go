@@ -28,14 +28,15 @@ type RouterConfig struct {
 
 type WallpaperConfig struct {
 	Enabled           bool   `json:"enabled"`
-	BaseLogoPath      string `json:"base_logo_path"`      // ex: C:\logo.jpg (intacto!)
-	OriginalWallpaper string `json:"original_wallpaper"`  // salvo para restaurar no uninstall
-	CardTitle         string `json:"card_title"`          // ex: "Wi-Fi Clientes"
-	CardSubtitle      string `json:"card_subtitle"`       // ex: "Aponte a câmera para conectar"
-	Position          string `json:"position"`            // bottom-right | bottom-left | top-right | top-left
-	ShowPassword      bool   `json:"show_password"`       // mostrar senha escrita abaixo do QR
-	AccentHex         string `json:"accent_hex"`          // ex: "#A6CE39"
-	CurrentFile       string `json:"current_file"`        // caminho do wallpaper gerado ativo
+	BaseLogoPath      string `json:"base_logo_path"`             // ex: C:\logo.jpg (intacto!)
+	OriginalWallpaper string `json:"original_wallpaper"`         // salvo para restaurar no uninstall
+	TargetMonitorID   string `json:"target_monitor_id,omitempty"` // "" = todos os monitores
+	CardTitle         string `json:"card_title"`                 // ex: "Wi-Fi Clientes"
+	CardSubtitle      string `json:"card_subtitle"`              // ex: "Aponte a câmera para conectar"
+	Position          string `json:"position"`                   // bottom-right | bottom-left | top-right | top-left
+	ShowPassword      bool   `json:"show_password"`              // mostrar senha escrita abaixo do QR
+	AccentHex         string `json:"accent_hex"`                 // ex: "#A6CE39"
+	CurrentFile       string `json:"current_file"`               // caminho do wallpaper gerado ativo
 }
 
 type StorageConfig struct {
@@ -99,6 +100,14 @@ func LogPath() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, "rotator.log"), nil
+}
+
+func QueuePath() (string, error) {
+	dir, err := DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "pending_sync.json"), nil
 }
 
 func DefaultConfig() *AppConfig {

@@ -45,7 +45,51 @@ type ZTEF6201B struct {
 	BaseURL  string
 	Username string
 	Password string
+	modelID  string
+	pubKey   string
 	client   *http.Client
+}
+
+func init() {
+	Register(10, DriverMeta{
+		ID:          "zte_f6201b",
+		Name:        "ZTE ZXHN F6201B (Operadoras / Unifique)",
+		Category:    "operadora",
+		Maturity:    "stable",
+		DefaultUser: "user",
+		NeedsLogin:  true,
+		Description: "Validado em hardware real (SHA-256 + AES-256-CBC + RSA + verificação pós-gravação).",
+	}, func(ip, username, password string) (RouterDriver, error) {
+		return NewZTEF6201B(ip, username, password)
+	})
+
+	Register(15, DriverMeta{
+		ID:          "zte_family",
+		Name:        "ZTE Família ONT (F670L / F680 / F6600P)",
+		Category:    "operadora",
+		Maturity:    "beta",
+		DefaultUser: "user",
+		NeedsLogin:  true,
+		Description: "Protocolo web ZTE ZXHN com leitura dinâmica de chave RSA (para outros modelos ZTE de operadoras).",
+	}, func(ip, username, password string) (RouterDriver, error) {
+		z, err := NewZTEF6201B(ip, username, password)
+		if err != nil {
+			return nil, err
+		}
+		z.modelID = "zte_family"
+		return z, nil
+	})
+}
+
+func (z *ZTEF6201B) Meta() DriverMeta {
+	id := z.modelID
+	if id == "" {
+		id = "zte_f6201b"
+	}
+	if m, ok := GetDriverMeta(id); ok {
+		return m
+	}
+	return DriverMeta{ID: id, Name: "ZTE ZXHN F6201B", Category: "operadora", Maturity: "stable", DefaultUser: "user", NeedsLogin: true}
 }
 
 func NewZTEF6201B(ip, username, password string) (*ZTEF6201B, error) {
@@ -53,14 +97,13 @@ func NewZTEF6201B(ip, username, password string) (*ZTEF6201B, error) {
 	if err != nil {
 		return nil, err
 	}
-	base := strings.TrimRight(ip, "/")
-	if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
-		base = "http://" + base
-	}
+	base := normalizeBaseURL(ip)
 	return &ZTEF6201B{
 		BaseURL:  base,
 		Username: username,
 		Password: password,
+		modelID:  "zte_f6201b",
+		pubKey:   zteF6201BPubKeyB64,
 		client: &http.Client{
 			Jar:     jar,
 			Timeout: 12 * time.Second,
@@ -388,6 +431,7 @@ func (z *ZTEF6201B) ListSSIDs() ([]SSIDInfo, error) {
 type RotateOptions struct {
 	TargetSSID         string
 	TargetInstID       string // opcional; se vazio, busca pelo TargetSSID
+	CustomPassword     string // opcional (usado no Modo Manual ou quando especificado)
 	PasswordPrefix     string
 	PasswordDigitCount int
 	IsolateClients     bool

@@ -2,14 +2,19 @@ name: Build & Release Windows
 
 on:
   push:
+    branches:
+      - "feat/**"
     tags:
       - "v*"
+  pull_request:
+    branches:
+      - "main"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Versão do release (ex: v1.0.0)"
+        description: "Versão do release (ex: v1.3.0)"
         required: true
-        default: "v1.0.0"
+        default: "v1.3.0"
 
 permissions:
   contents: write
@@ -30,13 +35,12 @@ jobs:
         shell: pwsh
         run: |
           go mod tidy
-          go test ./...
+          go test -v ./...
 
       - name: Compilar wifi-qr-rotator.exe (windows/amd64, sem console)
         shell: pwsh
         run: |
-          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
-          if (-not $tag) { $tag = "v1.0.0" }
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } elseif ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "dev-${{ github.sha }}".Substring(0,11) }
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $env:GOOS = "windows"
           $env:GOARCH = "amd64"
@@ -44,9 +48,10 @@ jobs:
           go build -trimpath -ldflags "-s -w -H=windowsgui -X main.Version=$tag" -o dist\wifi-qr-rotator.exe .\cmd\wifi-qr-rotator
           $hash = (Get-FileHash dist\wifi-qr-rotator.exe -Algorithm SHA256).Hash.ToLower()
           "$hash  wifi-qr-rotator.exe" | Out-File -FilePath dist\SHA256SUMS.txt -Encoding ASCII -NoNewline
-          Write-Host "Build OK: dist\wifi-qr-rotator.exe ($hash)"
+          Write-Host "Build OK: dist\wifi-qr-rotator.exe ($tag | $hash)"
 
       - name: Publicar GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}

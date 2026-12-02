@@ -107,18 +107,40 @@
   <div class="grid">
     <div>
       <div class="panel">
-        <h2>1. Roteador (ZTE ZXHN F6201B)</h2>
-        <div class="row">
-          <div class="field"><label>IP do Roteador</label><input type="text" id="rIp" placeholder="192.168.1.1" /></div>
-          <div class="field"><label>Usuário</label><input type="text" id="rUser" placeholder="user" /></div>
-        </div>
+        <h2>1. Roteador e Rede Wi-Fi</h2>
         <div class="field">
-          <label>Senha do Roteador <span class="hint" id="rPassHint"></span></label>
-          <input type="password" id="rPass" placeholder="Digite para definir ou alterar (salva com DPAPI)" />
+          <label>Modelo de Roteador <span class="badge" id="drvBadge" style="margin-left:6px">—</span></label>
+          <div class="input-browse">
+            <select id="rModel" onchange="onDriverChange()"></select>
+            <button type="button" class="btn-sec" id="btnAutoDet" onclick="autoDetectRouter()">Auto-detectar</button>
+          </div>
+          <div class="hint" id="drvDesc"></div>
         </div>
-        <div class="btns">
-          <button class="btn-sec" id="btnTest" onclick="testRouter()">Testar Conexão e Listar Redes Wi-Fi</button>
+
+        <div id="routerCredsBox">
+          <div class="row">
+            <div class="field"><label>IP do Roteador</label><input type="text" id="rIp" placeholder="192.168.1.1" /></div>
+            <div class="field"><label>Usuário</label><input type="text" id="rUser" placeholder="user" /></div>
+          </div>
+          <div class="field">
+            <label>Senha do Roteador <span class="hint" id="rPassHint"></span></label>
+            <input type="password" id="rPass" placeholder="Digite para definir ou alterar (salva com DPAPI)" />
+          </div>
+          <div class="btns">
+            <button class="btn-sec" id="btnTest" onclick="testRouter()">Testar Conexão e Listar Redes Wi-Fi</button>
+          </div>
         </div>
+
+        <div id="manualHintBox" class="gs-box" style="margin-bottom:10px">
+          <div style="font-size:12.5px;color:#c7d9ce;margin-bottom:8px">
+            <strong>Modo Manual (QR Only):</strong> o app <strong>não acessa o roteador</strong>. Informe abaixo a senha que você cadastrou na operadora (ou deixe em branco para o app gerar uma aleatória) e clique em <strong>Trocar Senha Agora</strong> para atualizar o papel de parede QR, Excel e Google Sheets.
+          </div>
+          <div class="field" style="margin-bottom:0">
+            <label>Senha Wi-Fi para o QR Code (opcional — vazio gera aleatória)</label>
+            <input type="text" id="rManualPass" placeholder="Ex: cia48291 (ou deixe em branco)" />
+          </div>
+        </div>
+
         <div id="routerMsg" class="msg"></div>
 
         <div class="row" style="margin-top:12px">
@@ -128,7 +150,7 @@
             <datalist id="ssidList"></datalist>
           </div>
           <div class="field">
-            <label>ID Interno ZTE (auto)</label>
+            <label>ID Interno / Slot (auto)</label>
             <input type="text" id="rInstId" placeholder="Ex: DEV.WIFI.AP2 (auto)" />
           </div>
         </div>
@@ -174,6 +196,12 @@
           </div>
           <div id="gsMsg" class="msg"></div>
         </div>
+        <div id="queueBox" class="gs-box" style="margin-top:10px;border-color:#d4a017">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <span id="queueTxt" style="font-size:12.5px;color:#ffe082"></span>
+            <button type="button" class="btn-sec" id="btnFlushQ" onclick="flushQueue()">Sincronizar Pendências Agora</button>
+          </div>
+        </div>
       </div>
 
       <div class="panel">
@@ -213,6 +241,10 @@
             <input type="text" id="wBase" placeholder="C:\logo.jpg" />
             <button type="button" class="btn-sec" onclick="browseImage()">Procurar...</button>
           </div>
+        </div>
+        <div class="field">
+          <label>Monitor de destino</label>
+          <select id="wMonitor"></select>
         </div>
         <div class="row">
           <div class="field"><label>Título do Card</label><input type="text" id="wTitle" placeholder="Wi-Fi Clientes" /></div>
@@ -260,6 +292,7 @@ const DAY_LIST = [
 ];
 let selectedDays = new Set(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']);
 let discoveredSSIDs = [];
+let availableDrivers = [];
 
 function renderDays() {
   const wrap = document.getElementById('daysWrap');
@@ -295,7 +328,7 @@ function collectPayload() {
   return {
     auto_update: document.getElementById('appAutoUpd').checked,
     router: {
-      model: 'zte_f6201b',
+      model: document.getElementById('rModel').value || 'zte_f6201b',
       ip: document.getElementById('rIp').value.trim(),
       username: document.getElementById('rUser').value.trim(),
       password_plain: document.getElementById('rPass').value,
@@ -309,6 +342,7 @@ function collectPayload() {
     wallpaper: {
       enabled: document.getElementById('wOn').checked,
       base_logo_path: document.getElementById('wBase').value.trim(),
+      target_monitor_id: document.getElementById('wMonitor').value || '',
       card_title: document.getElementById('wTitle').value.trim(),
       card_subtitle: document.getElementById('wSub').value.trim(),
       position: document.getElementById('wPos').value,
@@ -341,6 +375,38 @@ async function loadConfig() {
   document.getElementById('stRes').textContent = d.screen_res || '—';
 
   const c = d.config;
+  availableDrivers = d.drivers || [];
+  const selModel = document.getElementById('rModel');
+  selModel.innerHTML = '';
+  availableDrivers.forEach(dr => {
+    const opt = document.createElement('option');
+    opt.value = dr.id;
+    const tag = dr.maturity === 'stable' ? ' [Validado]' : ' [Beta]';
+    opt.textContent = dr.name + tag;
+    selModel.appendChild(opt);
+  });
+  selModel.value = c.router.model || 'zte_f6201b';
+  onDriverChange(false);
+
+  const selMon = document.getElementById('wMonitor');
+  selMon.innerHTML = '<option value="">Todos os monitores (padrão)</option>';
+  (d.monitors || []).forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m.id;
+    opt.textContent = m.label;
+    selMon.appendChild(opt);
+  });
+  selMon.value = c.wallpaper.target_monitor_id || '';
+
+  const pending = d.pending_count || 0;
+  const qBox = document.getElementById('queueBox');
+  if (pending > 0) {
+    document.getElementById('queueTxt').textContent = `Fila offline: ${pending} registro(s) aguardando sincronização (Excel aberto ou internet offline).`;
+    qBox.classList.add('show');
+  } else {
+    qBox.classList.remove('show');
+  }
+
   document.getElementById('rIp').value = c.router.ip || '192.168.1.1';
   document.getElementById('rUser').value = c.router.username || 'user';
   document.getElementById('rPassHint').textContent = d.has_router_password ? '(salva com criptografia DPAPI — deixe em branco para manter)' : '(obrigatória)';
@@ -431,14 +497,72 @@ async function applyUpdate() {
   }
 }
 
+function onDriverChange(fillDefaultUser = true) {
+  const id = document.getElementById('rModel').value;
+  const drv = availableDrivers.find(x => x.id === id);
+  const badge = document.getElementById('drvBadge');
+  const desc = document.getElementById('drvDesc');
+  const credsBox = document.getElementById('routerCredsBox');
+  const manualBox = document.getElementById('manualHintBox');
+  if (!drv) return;
+  badge.textContent = drv.maturity === 'stable' ? 'Validado' : 'Beta';
+  badge.style.background = drv.maturity === 'stable' ? '#004d1f' : '#4a3500';
+  badge.style.color = drv.maturity === 'stable' ? '#a6ce39' : '#ffd54f';
+  desc.textContent = drv.description || '';
+  credsBox.style.display = drv.needs_login ? 'block' : 'none';
+  manualBox.classList.toggle('show', !drv.needs_login);
+  if (fillDefaultUser && drv.default_user && !document.getElementById('rUser').value.trim()) {
+    document.getElementById('rUser').value = drv.default_user;
+  }
+}
+
+async function autoDetectRouter() {
+  const btn = document.getElementById('btnAutoDet');
+  btn.disabled = true; btn.textContent = 'Detectando...';
+  try {
+    const r = await fetch('/api/autodetect', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ ip: document.getElementById('rIp').value.trim() || '192.168.1.1' })
+    });
+    const d = await r.json();
+    if (!r.ok) { showMsg('routerMsg', false, d.error || 'Falha na auto-detecção'); return; }
+    if (d.detected_model) {
+      document.getElementById('rModel').value = d.detected_model;
+      onDriverChange(true);
+    }
+    showMsg('routerMsg', true, `Detectado: ${d.model_name || d.detected_model}\nEvidência: ${d.evidence}`);
+  } catch (e) {
+    showMsg('routerMsg', false, String(e));
+  } finally {
+    btn.disabled = false; btn.textContent = 'Auto-detectar';
+  }
+}
+
+async function flushQueue() {
+  const btn = document.getElementById('btnFlushQ');
+  btn.disabled = true; btn.textContent = 'Sincronizando...';
+  try {
+    const r = await fetch('/api/flush-queue', { method: 'POST' });
+    const d = await r.json();
+    if (!r.ok) { showMsg('globalMsg', false, d.error || 'Erro ao sincronizar fila'); return; }
+    showMsg('globalMsg', d.remaining === 0, `Fila sincronizada: ${d.processed} processado(s), ${d.remaining} restante(s).`);
+    loadConfig();
+  } catch (e) {
+    showMsg('globalMsg', false, String(e));
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sincronizar Pendências Agora';
+  }
+}
+
 async function testRouter() {
   const btn = document.getElementById('btnTest');
   btn.disabled = true;
-  btn.textContent = 'Conectando no ZTE...';
+  btn.textContent = 'Conectando...';
   try {
     const resp = await fetch('/api/test-router', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({
+        model: document.getElementById('rModel').value || 'zte_f6201b',
         ip: document.getElementById('rIp').value.trim(),
         username: document.getElementById('rUser').value.trim(),
         password_plain: document.getElementById('rPass').value
@@ -456,7 +580,7 @@ async function testRouter() {
       dl.appendChild(opt);
     });
     const resumo = discoveredSSIDs.map(s => `• ${s.essid} [${s.inst_id}]`).join('\n');
-    showMsg('routerMsg', true, `Conectado no ZTE F6201B! Redes encontradas:\n${resumo}`);
+    showMsg('routerMsg', true, `Conectado! Redes encontradas:\n${resumo || '(nenhuma listada)'}`);
     document.getElementById('rSsid').addEventListener('change', () => {
       const val = document.getElementById('rSsid').value.trim();
       const found = discoveredSSIDs.find(x => x.essid.toLowerCase() === val.toLowerCase());
@@ -564,13 +688,25 @@ async function saveConfig() {
 }
 
 async function runNow() {
-  if (!confirm('Executar uma troca real de senha no roteador ZTE e atualizar o papel de parede agora?')) return;
-  showMsg('globalMsg', true, 'Executando rotação ao vivo no ZTE, gerando QR Code e gravando histórico...');
+  const isManual = document.getElementById('rModel').value === 'manual';
+  const customPw = isManual ? document.getElementById('rManualPass').value.trim() : '';
+  const promptMsg = isManual
+    ? 'Gerar/aplicar novo QR Code no papel de parede e gravar nas planilhas agora?'
+    : 'Executar uma troca real de senha no roteador e atualizar o papel de parede agora?';
+  if (!confirm(promptMsg)) return;
+  showMsg('globalMsg', true, 'Executando rotação ao vivo, gerando QR Code e gravando histórico...');
   try {
-    const resp = await fetch('/api/run-now', { method: 'POST' });
+    const resp = await fetch('/api/run-now', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ custom_password: customPw })
+    });
     const d = await resp.json();
     if (!resp.ok) { showMsg('globalMsg', false, d.error || 'Erro na rotação'); return; }
-    showMsg('globalMsg', true, `${d.message}\nCSV: ${d.csv_status || 'desativado'} | Google Sheets: ${d.sheets_status || 'desativado'}`);
+    if (isManual && d.new_password && navigator.clipboard) {
+      navigator.clipboard.writeText(d.new_password).catch(() => {});
+    }
+    showMsg('globalMsg', true, `${d.message}${isManual ? ' (senha copiada para o Ctrl+V!)' : ''}\nPlanilha local: ${d.csv_status || 'desativado'} | Google Sheets: ${d.sheets_status || 'desativado'}`);
     loadConfig();
   } catch (e) {
     showMsg('globalMsg', false, String(e));
