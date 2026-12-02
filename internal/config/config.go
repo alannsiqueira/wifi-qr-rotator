@@ -61,8 +61,13 @@ type State struct {
 	LastUpdateCheck string `json:"last_update_check"`
 }
 
+type TrayConfig struct {
+	StartWithWindows bool `json:"start_with_windows"`
+}
+
 type AppConfig struct {
 	AutoUpdate bool            `json:"auto_update"`
+	Tray       TrayConfig      `json:"tray"`
 	Router     RouterConfig    `json:"router"`
 	Wallpaper  WallpaperConfig `json:"wallpaper"`
 	Storage    StorageConfig   `json:"storage"`
@@ -114,6 +119,9 @@ func DefaultConfig() *AppConfig {
 	dir, _ := DataDir()
 	return &AppConfig{
 		AutoUpdate: true,
+		Tray: TrayConfig{
+			StartWithWindows: true,
+		},
 		Router: RouterConfig{
 			Model:              "zte_f6201b",
 			IP:                 "192.168.1.1",

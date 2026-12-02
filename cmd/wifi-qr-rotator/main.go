@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/config"
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/plaque"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/rotator"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/scheduler"
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/tray"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/updater"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/wallpaper"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/webui"
@@ -21,6 +23,7 @@ var Version = "v1.0.0-dev"
 
 func performUninstall() error {
 	_ = scheduler.RemoveTask()
+	scheduler.RemoveTrayStartup()
 
 	if cfg, err := config.Load(); err == nil {
 		restore := cfg.Wallpaper.OriginalWallpaper
@@ -83,6 +86,35 @@ func main() {
 	case "setup", "ui", "config":
 		if err := webui.Start(Version, exePath, performUninstall); err != nil {
 			rotator.AppendLog("ERRO WebUI: %v", err)
+			os.Exit(1)
+		}
+
+	case "tray":
+		if err := tray.Run(exePath); err != nil {
+			rotator.AppendLog("ERRO TRAY: %v", err)
+			os.Exit(1)
+		}
+
+	case "plaque":
+		cfg, err := config.Load()
+		if err != nil {
+			os.Exit(1)
+		}
+		dataDir, _ := config.DataDir()
+		outPath := filepath.Join(dataDir, "placa_wifi_clientes.pdf")
+		if len(os.Args) >= 3 && os.Args[2] != "" {
+			outPath = os.Args[2]
+		}
+		if err := plaque.GenerateA4PDFFile(plaque.Options{
+			BaseLogoPath: cfg.Wallpaper.BaseLogoPath,
+			SSID:         cfg.Router.SSID,
+			Password:     cfg.State.LastPassword,
+			CardTitle:    cfg.Wallpaper.CardTitle,
+			CardSubtitle: cfg.Wallpaper.CardSubtitle,
+			ShowPassword: cfg.Wallpaper.ShowPassword,
+			AccentHex:    cfg.Wallpaper.AccentHex,
+		}, outPath); err != nil {
+			rotator.AppendLog("ERRO PLAQUE PDF: %v", err)
 			os.Exit(1)
 		}
 

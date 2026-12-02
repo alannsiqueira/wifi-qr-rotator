@@ -227,6 +227,7 @@
           <div class="days" id="daysWrap"></div>
         </div>
         <label class="check"><input type="checkbox" id="scRetry" checked /> Retry automático (+90 min) caso o PC ligue mais tarde</label>
+        <label class="check"><input type="checkbox" id="appTrayStart" checked /> Iniciar ícone discreto na bandeja do Windows ao ligar (copiar senha em 1 clique)</label>
         <label class="check"><input type="checkbox" id="appAutoUpd" checked /> Atualizar o programa automaticamente em segundo plano quando sair versão nova</label>
       </div>
     </div>
@@ -266,6 +267,7 @@
 
         <div class="btns" style="margin-bottom:10px">
           <button class="btn-sec" onclick="refreshPreview()">Atualizar Pré-visualização</button>
+          <button class="btn-sec" onclick="openPlaquePDF()">Gerar Placa A4 (PDF)</button>
         </div>
         <div class="preview-box">
           <img id="previewImg" alt="Pré-visualização do papel de parede" />
@@ -327,6 +329,9 @@ function collectPayload() {
   const times = document.getElementById('scTimes').value.split(',').map(s => s.trim()).filter(Boolean);
   return {
     auto_update: document.getElementById('appAutoUpd').checked,
+    tray: {
+      start_with_windows: document.getElementById('appTrayStart').checked
+    },
     router: {
       model: document.getElementById('rModel').value || 'zte_f6201b',
       ip: document.getElementById('rIp').value.trim(),
@@ -435,6 +440,7 @@ async function loadConfig() {
   document.getElementById('scMode').value = c.schedule.mode || '6h';
   document.getElementById('scTimes').value = (c.schedule.times || ['09:00','15:00']).join(', ');
   document.getElementById('scRetry').checked = !!c.schedule.auto_retry;
+  document.getElementById('appTrayStart').checked = !(c.tray && c.tray.start_with_windows === false);
   document.getElementById('appAutoUpd').checked = (c.auto_update !== false);
   selectedDays = new Set(c.schedule.days && c.schedule.days.length ? c.schedule.days : ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']);
   renderDays();
@@ -653,6 +659,22 @@ async function browseSpreadsheet() {
   if (r.ok && d.path) {
     document.getElementById('sCsvPath').value = d.path;
   }
+}
+
+function openPlaquePDF() {
+  const p = collectPayload();
+  const curPass = document.getElementById('stPass').textContent;
+  const passVal = curPass.startsWith('(') ? (p.router.password_prefix + '12345') : curPass;
+  const q = new URLSearchParams({
+    base: p.wallpaper.base_logo_path,
+    ssid: p.router.ssid || 'ciablumenau',
+    pass: passVal,
+    title: p.wallpaper.card_title,
+    sub: p.wallpaper.card_subtitle,
+    show: p.wallpaper.show_password ? '1' : '0',
+    accent: p.wallpaper.accent_hex
+  });
+  window.open('/api/plaque.pdf?' + q.toString(), '_blank');
 }
 
 async function refreshPreview() {

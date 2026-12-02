@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/config"
+	"github.com/alannsiqueira/wifi-qr-rotator/internal/plaque"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/rotator"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/router"
 	"github.com/alannsiqueira/wifi-qr-rotator/internal/scheduler"
@@ -252,6 +253,55 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 		writeJSON(w, 200, map[string]string{"path": p})
 	})
 
+	mux.HandleFunc("/api/plaque.pdf", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		cfg, _ := config.Load()
+		ssid := q.Get("ssid")
+		if ssid == "" {
+			ssid = cfg.Router.SSID
+		}
+		pass := q.Get("pass")
+		if pass == "" {
+			pass = cfg.State.LastPassword
+		}
+		baseLogo := q.Get("base")
+		if baseLogo == "" {
+			baseLogo = cfg.Wallpaper.BaseLogoPath
+		}
+		title := q.Get("title")
+		if title == "" {
+			title = cfg.Wallpaper.CardTitle
+		}
+		sub := q.Get("sub")
+		if sub == "" {
+			sub = cfg.Wallpaper.CardSubtitle
+		}
+		accent := q.Get("accent")
+		if accent == "" {
+			accent = cfg.Wallpaper.AccentHex
+		}
+		showPass := cfg.Wallpaper.ShowPassword
+		if q.Has("show") {
+			showPass = q.Get("show") != "0"
+		}
+		pdfBytes, err := plaque.GenerateA4PDFBytes(plaque.Options{
+			BaseLogoPath: baseLogo,
+			SSID:         ssid,
+			Password:     pass,
+			CardTitle:    title,
+			CardSubtitle: sub,
+			ShowPassword: showPass,
+			AccentHex:    accent,
+		})
+		if err != nil {
+			http.Error(w, err.Error(), 500)
+			return
+		}
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", `inline; filename="placa_wifi_clientes.pdf"`)
+		_, _ = w.Write(pdfBytes)
+	})
+
 	mux.HandleFunc("/api/preview.png", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		pngBytes, err := wallpaper.RenderToPNGBytes(wallpaper.RenderOptions{
@@ -279,7 +329,8 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 			return
 		}
 		var req struct {
-			AutoUpdate bool `json:"auto_update"`
+			AutoUpdate bool              `json:"auto_update"`
+			Tray       config.TrayConfig `json:"tray"`
 			Router     struct {
 				Model              string `json:"model"`
 				IP                 string `json:"ip"`
@@ -313,6 +364,7 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 		}
 
 		cfg.AutoUpdate = req.AutoUpdate
+		cfg.Tray = req.Tray
 		if req.Router.Model != "" {
 			cfg.Router.Model = req.Router.Model
 		} else if cfg.Router.Model == "" {
@@ -365,7 +417,8 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 			writeJSON(w, 500, map[string]string{"error": "Config salva, mas erro no agendador: " + err.Error()})
 			return
 		}
-		writeJSON(w, 200, map[string]string{"message": "Configuração salva com DPAPI e tarefa do Windows atualizada com sucesso!"})
+		_ = scheduler.SyncTrayStartup(exePath, cfg.Tray.StartWithWindows)
+		writeJSON(w, 200, map[string]string{"message": "Configuração salva com DPAPI, bandeja e tarefa do Windows atualizadas com sucesso!"})
 	})
 
 	mux.HandleFunc("/api/run-now", func(w http.ResponseWriter, r *http.Request) {
