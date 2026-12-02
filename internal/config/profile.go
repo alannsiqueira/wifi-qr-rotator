@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -71,6 +72,7 @@ func ExportProfile(cfg *AppConfig) ([]byte, error) {
 // ImportProfile aplica um perfil de franquia sobre a configuracao atual preservando
 // credenciais locais (DPAPI), SSID/planilha da filial e estado de rotacao.
 func ImportProfile(cfg *AppConfig, rawJSON []byte) error {
+	rawJSON = bytes.TrimPrefix(rawJSON, []byte{0xEF, 0xBB, 0xBF})
 	var prof FranchiseProfile
 	if err := json.Unmarshal(rawJSON, &prof); err != nil {
 		return fmt.Errorf("arquivo de perfil JSON invalido: %w", err)

@@ -98,6 +98,7 @@ func main() {
 	case "plaque":
 		cfg, err := config.Load()
 		if err != nil {
+			rotator.AppendLog("ERRO PLAQUE CONFIG: %v", err)
 			os.Exit(1)
 		}
 		dataDir, _ := config.DataDir()

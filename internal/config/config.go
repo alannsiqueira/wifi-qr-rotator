@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"os"
@@ -168,6 +169,7 @@ func Load() (*AppConfig, error) {
 		}
 		return nil, err
 	}
+	b = bytes.TrimPrefix(b, []byte{0xEF, 0xBB, 0xBF})
 	cfg := DefaultConfig()
 	if err := json.Unmarshal(b, cfg); err != nil {
 		return nil, err
