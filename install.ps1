@@ -56,6 +56,7 @@ $wsh = New-Object -ComObject WScript.Shell
 $shortcuts = @(
     @{ Name = "Configurar Wi-Fi QR Rotator.lnk"; Args = "setup";     Desc = "Abrir painel de configuração do Wi-Fi QR Rotator" },
     @{ Name = "Trocar Senha Wi-Fi Agora.lnk";    Args = "run --force --reason `"Troca manual`""; Desc = "Rotacionar senha Wi-Fi e atualizar papel de parede agora" },
+    @{ Name = "Wi-Fi QR Rotator (Bandeja).lnk";  Args = "tray";      Desc = "Iniciar ícone discreto na bandeja do Windows" },
     @{ Name = "Desinstalar Wi-Fi QR Rotator.lnk"; Args = "uninstall"; Desc = "Remover agendamento e restaurar papel de parede original" }
 )
 
@@ -68,8 +69,18 @@ foreach ($s in $shortcuts) {
     $lnk.Save()
 }
 
+# 5. Criar atalho da bandeja na pasta Inicializar do Windows (inicia silenciosamente ao ligar)
+$StartupDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup"
+$trayLnk = $wsh.CreateShortcut((Join-Path $StartupDir "Wi-Fi QR Rotator Bandeja.lnk"))
+$trayLnk.TargetPath = $ExePath
+$trayLnk.Arguments = "tray"
+$trayLnk.WorkingDirectory = $InstallDir
+$trayLnk.Description = "Wi-Fi QR Rotator (Ícone na Bandeja)"
+$trayLnk.Save()
+
 Write-Host ""
 Write-Host "Instalação concluída em: $InstallDir" -ForegroundColor Green
-Write-Host "Abrindo assistente de configuração no navegador..." -ForegroundColor Yellow
+Write-Host "Iniciando bandeja e assistente de configuração no navegador..." -ForegroundColor Yellow
 
+Start-Process -FilePath $ExePath -ArgumentList "tray"
 Start-Process -FilePath $ExePath -ArgumentList "setup"

@@ -18,6 +18,7 @@ if (Test-Path $ExePath) {
 } else {
     Unregister-ScheduledTask -TaskName "WifiQrRotatorAuto" -Confirm:$false -ErrorAction SilentlyContinue
     Remove-Item -Path $StartDir -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item -Path (Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup\Wi-Fi QR Rotator Bandeja.lnk") -Force -ErrorAction SilentlyContinue
 }
 
 if (Test-Path $InstallDir) {
