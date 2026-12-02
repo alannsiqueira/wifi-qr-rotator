@@ -1,24 +1,68 @@
-# Wi-Fi QR Rotator (Windows + ZTE ZXHN F6201B)
+# Wi-Fi QR Rotator
 
-Utilitário leve em **Go** (1 único `.exe`, zero dependências) que:
-- Rotaciona automaticamente a senha do Wi-Fi de clientes no roteador **ZTE ZXHN F6201B** (com verificação pós-gravação).
-- Gera **100% offline** um papel de parede dinâmico com **QR Code Wi-Fi** sobre o arquivo de logo da loja (mantendo o arquivo original intacto) e aplica ao vivo no Windows via `IDesktopWallpaper` COM.
-- Grava o histórico em **planilha local (`.csv` compatível com Excel PT-BR)** e/ou **Google Sheets** (via Apps Script Webhook, sem precisar de OAuth).
-- Protege a senha do roteador com criptografia nativa **Windows DPAPI** e cria a **Tarefa Agendada** invisível no Windows.
+[![Release](https://img.shields.io/github/v/release/alannsiqueira/wifi-qr-rotator?color=006B4F&style=flat-square)](https://github.com/alannsiqueira/wifi-qr-rotator/releases/latest)
+[![Build](https://img.shields.io/github/actions/workflow/status/alannsiqueira/wifi-qr-rotator/release.yml?style=flat-square&label=Windows%20Build)](https://github.com/alannsiqueira/wifi-qr-rotator/actions)
+[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20(x64)-0078D6?style=flat-square)](https://github.com/alannsiqueira/wifi-qr-rotator/releases/latest)
+[![Go](https://img.shields.io/badge/Go-1.23%20(Zero%20Deps)-00ADD8?style=flat-square)](https://go.dev)
+
+Utilitário leve para **Windows 10/11** (um único `.exe` sem dependências e sem janela de console) que **rotaciona automaticamente a senha do Wi-Fi de clientes**, gera um **papel de parede dinâmico com QR Code 100% offline** sobre o logo da loja e registra o histórico em **Excel (`.xlsx`) formatado** e/ou **Google Sheets**.
 
 ---
 
-## Instalação em 1 linha (qualquer Windows 10/11)
+## Principais Recursos
 
-Abra o **PowerShell** e execute:
+- **Instalação em 1 linha no PowerShell** — sem precisar instalar Go, Python, .NET ou qualquer runtime.
+- **Roteador ZTE ZXHN F6201B (inicialmente suportado):**
+  - Login autenticado (SHA-256 + AES-256-CBC + RSA PKCS#1 v1.5) e descoberta automática das redes Wi-Fi (`SSIDs`).
+  - Mantém o **isolamento de clientes** (`VapIsolationEnable`) para proteger PDV e câmeras.
+  - Faz **re-leitura pós-gravação** no roteador para confirmar 100% que a senha nova foi aplicada.
+  - Credenciais salvas com criptografia nativa **Windows DPAPI**.
+- **Papel de Parede Dinâmico (QR Code 100% offline):**
+  - Sobrepõe um card limpo com QR Code padrão Wi-Fi (`WIFI:T:WPA;S:...;P:...;;`) sobre o arquivo de logo escolhido — **o arquivo original nunca é alterado**.
+  - Detecta automaticamente a resolução real do monitor e aplica ao vivo via **Windows COM (`IDesktopWallpaper`)**.
+- **Planilha Excel `.xlsx` formatada (criada automaticamente!) e/ou Google Sheets:**
+  - **Local (`.xlsx`):** cria sozinho as abas **`Senha Atual`** (com banner verde, senha destacada e **QR Code PNG embutido 100% offline**) e **`Historico`** (zebrada). Também suporta `.csv`.
+  - **Google Sheets (opcional):** código Apps Script embutido direto no painel com botão **Copiar Código**, chave secreta automática e botão **Testar** — sem precisar de OAuth na loja.
+- **Agendamento + Auto-Update integrados:**
+  - Registra a Tarefa Agendada oculta no Windows (`6h`, `diária`, `semanal` ou `horários personalizados`, com retry automático).
+  - Avisa no painel quando existe versão nova no GitHub Releases, atualiza com **1 clique** (verificando `SHA-256`) e suporta atualização silenciosa em segundo plano.
+
+---
+
+## Capturas de Tela
+
+### Painel Web Local de Configuração (`v1.2.2`)
+![Painel de Configuração do Wi-Fi QR Rotator](docs/screenshots/painel-configuracao.png)
+
+### Papel de Parede Dinâmico com QR Code (gerado 100% offline)
+![Papel de Parede Dinâmico com QR Code](docs/screenshots/papel-de-parede-qr.png)
+
+### Planilha Excel (`.xlsx`) gerada automaticamente (2 abas)
+![Planilha Excel com abas Senha Atual e Historico](docs/screenshots/planilha-excel-qr.png)
+
+---
+
+## Instalação Rápida (Windows 10/11)
+
+Abra o **PowerShell** e cole:
 
 ```powershell
 irm https://raw.githubusercontent.com/alannsiqueira/wifi-qr-rotator/main/install.ps1 | iex
 ```
 
-O instalador baixa a última versão compilada do GitHub Releases, verifica o `SHA-256`, instala em `%LocalAppData%\WifiQrRotator`, cria os atalhos no Menu Iniciar e abre o **assistente visual no navegador local**.
+O instalador automaticamente:
+1. Baixa o executável mais recente do **GitHub Releases** e valida o hash **`SHA-256`**.
+2. Instala em `%LocalAppData%\WifiQrRotator`.
+3. Cria os atalhos no Menu Iniciar (**Configurar**, **Trocar Senha Agora** e **Desinstalar**).
+4. Abre o painel de configuração no navegador local (`127.0.0.1`).
 
-### Desinstalação limpa (restaura o papel de parede original)
+> **Dica:** a partir da `v1.2.0`, você não precisa rodar o PowerShell novamente para atualizar — basta clicar em **`Verificar Atualizações` → `Atualizar Agora`** no próprio painel (ou deixar o auto-update em segundo plano ativado).
+
+---
+
+## Desinstalação Limpa
+
+Remove a tarefa agendada, apaga o aplicativo e **restaura automaticamente o papel de parede original**:
 
 ```powershell
 irm https://raw.githubusercontent.com/alannsiqueira/wifi-qr-rotator/main/uninstall.ps1 | iex
@@ -26,30 +70,51 @@ irm https://raw.githubusercontent.com/alannsiqueira/wifi-qr-rotator/main/uninsta
 
 ---
 
-## Como publicar a primeira versão (v1.0.0) no GitHub
+## Como Configurar o Google Sheets (Opcional)
 
-No diretório do projeto:
+Não é necessário criar projeto OAuth nem fazer login Google no PC da loja:
 
-```powershell
-git init
-git branch -M main
-git add .
-git commit -m "feat: versao inicial v1.0.0 do Wi-Fi QR Rotator"
-git remote add origin https://github.com/alannsiqueira/wifi-qr-rotator.git
-git push -u origin main
-
-# Dispara o build automatico do .exe no GitHub Actions e cria o Release v1.0.0:
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-Em ~1 minuto o **GitHub Actions** compila `wifi-qr-rotator.exe` + `SHA256SUMS.txt` e publica em **Releases** — a partir daí o comando `irm ... | iex` já funciona em qualquer PC!
+1. No painel do **Wi-Fi QR Rotator**, marque **`Enviar também para Google Sheets (nuvem)`**.
+2. Abra uma planilha no Google Sheets *(pode ser uma planilha já existente ou uma nova vazia — o script cria as abas automaticamente)* e clique em **Extensões → Apps Script**.
+3. Clique em **`Copiar Código do Google Sheets`** no painel do app, cole no Apps Script (**Ctrl+V**) e salve.
+4. Clique em **Implantar → Nova implantação → App da Web**:
+   - **Executar como:** `Eu`
+   - **Quem pode acessar:** **`Qualquer pessoa`** *(a segurança é garantida pela chave `SECRET_TOKEN` exclusiva gerada automaticamente no código)*
+5. Copie o link **`https://script.google.com/macros/s/.../exec`**, cole no painel e clique em **`Testar`**.
 
 ---
 
-## Integração opcional com Google Sheets (sem login/OAuth na loja)
+## Comandos CLI Disponíveis
 
-1. Abra sua planilha no Google Sheets → **Extensões → Apps Script**.
-2. Cole o conteúdo de [`extras/google_apps_script.gs`](extras/google_apps_script.gs).
-3. Clique em **Implantar → Nova implantação → App da Web** (*Executar como: Eu* / *Acesso: Qualquer pessoa*).
-4. Copie a URL `https://script.google.com/macros/s/.../exec` e cole no painel de configuração do **Wi-Fi QR Rotator**.
+```powershell
+wifi-qr-rotator.exe setup              # Abre o painel web local de configuração
+wifi-qr-rotator.exe run                # Executa a rotação respeitando a trava do turno
+wifi-qr-rotator.exe run --force        # Força troca imediata (ignora trava do turno)
+wifi-qr-rotator.exe update             # Verifica e aplica atualização via GitHub Releases
+wifi-qr-rotator.exe uninstall          # Remove tarefa agendada e restaura papel de parede original
+wifi-qr-rotator.exe version            # Exibe a versão instalada
+```
+
+---
+
+## Arquitetura & Build (Desenvolvimento)
+
+```text
+cmd/wifi-qr-rotator/     # Entrypoint CLI/GUI (-H=windowsgui, sem janela preta)
+internal/
+  config/                # Configuração JSON + criptografia nativa Windows DPAPI
+  router/                # Driver ZTE ZXHN F6201B (SHA-256 + AES-256-CBC + RSA)
+  wallpaper/             # Renderização offline (QR Code + Go Fonts) + COM IDesktopWallpaper
+  storage/               # Excel .xlsx formatado (excelize), CSV PT-BR e Google Sheets Webhook
+  scheduler/             # Integração com Agendador de Tarefas do Windows
+  updater/               # Auto-update via GitHub Releases com verificação SHA-256 e hot-swap
+  webui/                 # Painel web embarcado (go:embed) + seletor nativo de arquivos Windows
+.github/workflows/       # Build automático windows/amd64 + publicação de Release com SHA256SUMS
+```
+
+Para publicar uma nova versão, basta criar e enviar uma tag semver:
+
+```powershell
+git tag v1.3.0
+git push origin v1.3.0
+```
