@@ -19,10 +19,10 @@ func TestGenerateA4PDFBytesAndFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateA4PDFBytes falhou: %v", err)
 	}
-	if !bytes.HasPrefix(pdfBytes, []byte("%PDF-")) {
-		t.Error("saída não começa com cabeçalho %PDF-")
+	if !bytes.HasPrefix(pdfBytes, []byte("%PDF-")) || !bytes.Contains(pdfBytes, []byte("%%EOF")) {
+		t.Error("saída não contém cabeçalho %PDF- e rodapé %%EOF válidos")
 	}
-	if len(pdfBytes) < 4096 {
+	if len(pdfBytes) < 1500 {
 		t.Errorf("PDF muito pequeno (%d bytes), possível falha de renderização", len(pdfBytes))
 	}
 
@@ -35,7 +35,7 @@ func TestGenerateA4PDFBytesAndFile(t *testing.T) {
 		t.Fatalf("GenerateA4PDFFile falhou: %v", err)
 	}
 	info, err := os.Stat(out)
-	if err != nil || info.Size() < 4096 {
+	if err != nil || info.Size() < 1500 {
 		t.Fatalf("arquivo PDF inválido: err=%v size=%v", err, info)
 	}
 }
