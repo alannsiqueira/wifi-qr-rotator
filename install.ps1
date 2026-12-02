@@ -54,11 +54,13 @@ New-Item -ItemType Directory -Force -Path $StartDir | Out-Null
 $wsh = New-Object -ComObject WScript.Shell
 
 $shortcuts = @(
+    @{ Name = "Wi-Fi QR Rotator.lnk";            Args = "tray";      Desc = "Iniciar Wi-Fi QR Rotator" },
     @{ Name = "Configurar Wi-Fi QR Rotator.lnk"; Args = "setup";     Desc = "Abrir painel de configuração do Wi-Fi QR Rotator" },
     @{ Name = "Trocar Senha Wi-Fi Agora.lnk";    Args = "run --force --reason `"Troca manual`""; Desc = "Rotacionar senha Wi-Fi e atualizar papel de parede agora" },
-    @{ Name = "Wi-Fi QR Rotator (Bandeja).lnk";  Args = "tray";      Desc = "Iniciar ícone discreto na bandeja do Windows" },
     @{ Name = "Desinstalar Wi-Fi QR Rotator.lnk"; Args = "uninstall"; Desc = "Remover agendamento e restaurar papel de parede original" }
 )
+
+Remove-Item -Path (Join-Path $StartDir "Wi-Fi QR Rotator (Bandeja).lnk") -Force -ErrorAction SilentlyContinue
 
 foreach ($s in $shortcuts) {
     $lnk = $wsh.CreateShortcut((Join-Path $StartDir $s.Name))
@@ -69,13 +71,14 @@ foreach ($s in $shortcuts) {
     $lnk.Save()
 }
 
-# 5. Criar atalho da bandeja na pasta Inicializar do Windows (inicia silenciosamente ao ligar)
+# 5. Criar atalho na pasta Inicializar do Windows (inicia silenciosamente ao ligar)
 $StartupDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\Startup"
-$trayLnk = $wsh.CreateShortcut((Join-Path $StartupDir "Wi-Fi QR Rotator Bandeja.lnk"))
+Remove-Item -Path (Join-Path $StartupDir "Wi-Fi QR Rotator Bandeja.lnk") -Force -ErrorAction SilentlyContinue
+$trayLnk = $wsh.CreateShortcut((Join-Path $StartupDir "Wi-Fi QR Rotator.lnk"))
 $trayLnk.TargetPath = $ExePath
 $trayLnk.Arguments = "tray"
 $trayLnk.WorkingDirectory = $InstallDir
-$trayLnk.Description = "Wi-Fi QR Rotator (Ícone na Bandeja)"
+$trayLnk.Description = "Wi-Fi QR Rotator"
 $trayLnk.Save()
 
 Write-Host ""

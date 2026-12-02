@@ -9,7 +9,10 @@ import (
 	"strings"
 )
 
-const trayShortcutName = "Wi-Fi QR Rotator Bandeja.lnk"
+const (
+	trayShortcutName       = "Wi-Fi QR Rotator.lnk"
+	legacyTrayShortcutName = "Wi-Fi QR Rotator Bandeja.lnk"
+)
 
 func trayStartupShortcutPath() string {
 	appData := os.Getenv("APPDATA")
@@ -19,7 +22,18 @@ func trayStartupShortcutPath() string {
 	return filepath.Join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Startup", trayShortcutName)
 }
 
+func legacyTrayStartupShortcutPath() string {
+	appData := os.Getenv("APPDATA")
+	if appData == "" {
+		return ""
+	}
+	return filepath.Join(appData, "Microsoft", "Windows", "Start Menu", "Programs", "Startup", legacyTrayShortcutName)
+}
+
 func SyncTrayStartup(exePath string, enabled bool) error {
+	if old := legacyTrayStartupShortcutPath(); old != "" {
+		_ = os.Remove(old)
+	}
 	lnkPath := trayStartupShortcutPath()
 	if lnkPath == "" {
 		return nil
@@ -37,7 +51,7 @@ $sc = $wsh.CreateShortcut('%s')
 $sc.TargetPath = '%s'
 $sc.Arguments = 'tray'
 $sc.WorkingDirectory = '%s'
-$sc.Description = 'Wi-Fi QR Rotator (Ícone na Bandeja)'
+$sc.Description = 'Wi-Fi QR Rotator'
 $sc.Save()
 `, escLnk, escExe, escDir)
 	_, err := runHiddenPowerShell(ps)
@@ -47,5 +61,8 @@ $sc.Save()
 func RemoveTrayStartup() {
 	if p := trayStartupShortcutPath(); p != "" {
 		_ = os.Remove(p)
+	}
+	if old := legacyTrayStartupShortcutPath(); old != "" {
+		_ = os.Remove(old)
 	}
 }

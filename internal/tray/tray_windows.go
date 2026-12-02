@@ -275,7 +275,7 @@ func showContextMenu(hwnd uintptr) {
 	appendItem(mfSeparator, 0, "")
 	appendItem(mfString, cmdSetup, "Abrir painel de configuração")
 	appendItem(mfSeparator, 0, "")
-	appendItem(mfString, cmdExit, "Sair da bandeja")
+	appendItem(mfString, cmdExit, "Sair")
 
 	var pt point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
