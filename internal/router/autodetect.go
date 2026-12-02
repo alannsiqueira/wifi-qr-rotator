@@ -61,7 +61,7 @@ func AutoDetect(ip string) (*DetectResult, error) {
 		ServerHeader: serverHdr,
 	}
 
-	pick := func(id, evidence string) *DetectResult {
+	pick := func(id, evidence string) (*DetectResult, error) {
 		res.DetectedModel = id
 		res.Evidence = evidence
 		if meta, ok := GetDriverMeta(id); ok {
@@ -71,7 +71,7 @@ func AutoDetect(ip string) (*DetectResult, error) {
 			res.ModelName = id
 			res.Maturity = "beta"
 		}
-		return res
+		return res, nil
 	}
 
 	// 1. ZTE ZXHN F6201B / Familia ZTE (login_entry JSON)
