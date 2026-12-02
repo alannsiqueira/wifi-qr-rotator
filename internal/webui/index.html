@@ -154,21 +154,23 @@
         <label class="check" style="margin-top:12px"><input type="checkbox" id="sSheetsOn" onchange="toggleSheetsBox()" /> Enviar também para Google Sheets (nuvem)</label>
         <div id="gsBox" class="gs-box">
           <ol class="gs-steps">
-            <li>Abra sua planilha no Google Sheets e clique em <strong>Extensões → Apps Script</strong>.</li>
+            <li>Abra sua planilha no Google Sheets <em>(pode ser uma planilha já existente ou uma nova vazia — o script cria as abas automaticamente)</em> e clique em <strong>Extensões → Apps Script</strong>.</li>
             <li>Apague o que estiver lá, clique em <strong>Copiar Código</strong> abaixo e cole (<strong>Ctrl+V</strong> → Salvar).</li>
-            <li>Clique em <strong>Implantar → Nova implantação → App da Web</strong> (<em>Executar como: Eu</em> | <em>Acesso: Qualquer pessoa</em>).</li>
-            <li>Copie o <strong>Link do App da Web</strong> gerado e cole no campo abaixo:</li>
+            <li>Clique em <strong>Implantar → Nova implantação → App da Web</strong>:<br />
+                • <strong>Executar como:</strong> <em>Eu (sua conta)</em><br />
+                • <strong>Quem pode acessar:</strong> <strong>Qualquer pessoa</strong> <em>(não escolha "Somente eu" nem "com conta Google")</em>.</li>
+            <li>Copie o <strong>Link do App da Web</strong> gerado pelo Google (começa com <code>https://script.google.com/macros/s/.../exec</code> — <em>não é o link da planilha</em>) e cole abaixo:</li>
           </ol>
           <div class="btns" style="margin:0 0 10px">
             <button type="button" class="btn-primary" id="btnCopyGs" onclick="copySheetsScript()">Copiar Código do Google Sheets</button>
           </div>
           <div class="field" style="margin-bottom:6px">
-            <label>Link do Google Sheets (App da Web)</label>
+            <label>Link do App da Web (Apps Script)</label>
             <div class="input-browse">
               <input type="text" id="sSheetsUrl" placeholder="https://script.google.com/macros/s/.../exec" />
               <button type="button" class="btn-sec" id="btnTestGs" onclick="testSheets()">Testar</button>
             </div>
-            <div class="hint">A chave de segurança já é gerada automaticamente dentro do código copiado.</div>
+            <div class="hint">Seguro mesmo com "Qualquer pessoa": o código copiado já inclui uma chave secreta automática exclusiva deste PC.</div>
           </div>
           <div id="gsMsg" class="msg"></div>
         </div>
