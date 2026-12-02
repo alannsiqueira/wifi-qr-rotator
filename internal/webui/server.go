@@ -495,6 +495,50 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 		}()
 	})
 
+	mux.HandleFunc("/api/profile/export", func(w http.ResponseWriter, r *http.Request) {
+		cfg, err := config.Load()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		raw, err := config.ExportProfile(cfg)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.Header().Set("Content-Disposition", `attachment; filename="perfil_franquia_wifi.json"`)
+		_, _ = w.Write(raw)
+	})
+
+	mux.HandleFunc("/api/profile/import", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+			return
+		}
+		var raw json.RawMessage
+		if err := json.NewDecoder(r.Body).Decode(&raw); err != nil {
+			writeJSON(w, 400, map[string]string{"error": "JSON inválido: " + err.Error()})
+			return
+		}
+		cfg, err := config.Load()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := config.ImportProfile(cfg, raw); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		if err := config.Save(cfg); err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		_ = scheduler.SyncTask(exePath, cfg.Schedule)
+		_ = scheduler.SyncTrayStartup(exePath, cfg.Tray.StartWithWindows)
+		writeJSON(w, 200, map[string]string{"message": "Perfil da franquia importado! Suas senhas locais foram preservadas."})
+	})
+
 	mux.HandleFunc("/api/uninstall", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, 405, map[string]string{"error": "method not allowed"})

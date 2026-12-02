@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.6.0.schema.json
+PackageIdentifier: AlannSiqueira.WifiQrRotator
+PackageVersion: __VERSION__
+InstallerType: portable
+Commands:
+  - wifi-qr-rotator
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/alannsiqueira/wifi-qr-rotator/releases/download/v__VERSION__/wifi-qr-rotator.exe
+    InstallerSha256: __SHA256__
+ManifestType: installer
+ManifestVersion: 1.6.0
