@@ -67,19 +67,42 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 			writeJSON(w, 500, map[string]string{"error": err.Error()})
 			return
 		}
-		sw, sh := wallpaper.GetScreenResolution()
-		// Nunca expor segredos criptografados/planos na API GET
+		sw, sh := wallpaper.ResolutionForMonitor(cfg.Wallpaper.TargetMonitorID)
+		qPath, _ := config.QueuePath()
 		safeCfg := *cfg
 		safeCfg.Router.PasswordEncrypted = ""
 		safeCfg.Storage.GoogleSheetsToken = ""
 		writeJSON(w, 200, map[string]any{
 			"version":             version,
 			"config":              safeCfg,
+			"drivers":             router.ListDrivers(),
+			"monitors":            wallpaper.ListMonitors(),
+			"pending_count":       storage.CountPending(qPath),
 			"has_router_password": cfg.Router.PasswordEncrypted != "",
 			"has_sheets_token":    cfg.Storage.GoogleSheetsToken != "",
 			"task_status":         scheduler.GetTaskSummary(),
 			"screen_res":          fmt.Sprintf("%dx%d", sw, sh),
 		})
+	})
+
+	mux.HandleFunc("/api/autodetect", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+			return
+		}
+		var req struct {
+			IP string `json:"ip"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		res, err := router.AutoDetect(req.IP)
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, res)
 	})
 
 	mux.HandleFunc("/api/test-router", func(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +111,7 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 			return
 		}
 		var req struct {
+			Model         string `json:"model"`
 			IP            string `json:"ip"`
 			Username      string `json:"username"`
 			PasswordPlain string `json:"password_plain"`
@@ -96,31 +120,51 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
+		model := req.Model
+		if model == "" {
+			model = "zte_f6201b"
+		}
+		meta, _ := router.GetDriverMeta(model)
 		pw := req.PasswordPlain
-		if pw == "" {
+		if meta.NeedsLogin && pw == "" {
 			if cfg, err := config.Load(); err == nil {
 				pw, _ = cfg.GetRouterPassword()
 			}
 		}
-		if pw == "" {
-			writeJSON(w, 400, map[string]string{"error": "Informe a senha do roteador ZTE para testar."})
+		if meta.NeedsLogin && pw == "" {
+			writeJSON(w, 400, map[string]string{"error": "Informe a senha do roteador para testar."})
 			return
 		}
-		zte, err := router.NewZTEF6201B(req.IP, req.Username, pw)
-		if err != nil {
-			writeJSON(w, 500, map[string]string{"error": err.Error()})
-			return
-		}
-		ssids, err := zte.ListSSIDs()
+		drv, err := router.NewDriver(model, req.IP, req.Username, pw)
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
-		// Oculta senhas reais na listagem de descoberta
+		ssids, err := drv.ListSSIDs()
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
 		for i := range ssids {
 			ssids[i].CurrentPassword = ""
 		}
-		writeJSON(w, 200, map[string]any{"ssids": ssids})
+		writeJSON(w, 200, map[string]any{"ssids": ssids, "driver": drv.Meta()})
+	})
+
+	mux.HandleFunc("/api/flush-queue", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+			return
+		}
+		qPath, _ := config.QueuePath()
+		cfg, _ := config.Load()
+		tok, _ := cfg.GetGoogleSheetsToken()
+		rep, err := storage.FlushPending(qPath, tok)
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, rep)
 	})
 
 	mux.HandleFunc("/api/gsheets-script", func(w http.ResponseWriter, r *http.Request) {
@@ -269,7 +313,11 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 		}
 
 		cfg.AutoUpdate = req.AutoUpdate
-		cfg.Router.Model = "zte_f6201b"
+		if req.Router.Model != "" {
+			cfg.Router.Model = req.Router.Model
+		} else if cfg.Router.Model == "" {
+			cfg.Router.Model = "zte_f6201b"
+		}
 		cfg.Router.IP = req.Router.IP
 		cfg.Router.Username = req.Router.Username
 		cfg.Router.SSID = req.Router.SSID
@@ -325,7 +373,11 @@ func Start(version string, exePath string, uninstallFn func() error) error {
 			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
 			return
 		}
-		res, err := rotator.Execute(true, "Execucao manual pela interface")
+		var req struct {
+			CustomPassword string `json:"custom_password"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		res, err := rotator.ExecuteWithPassword(true, "Execucao manual pela interface", req.CustomPassword)
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return

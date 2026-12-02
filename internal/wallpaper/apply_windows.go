@@ -15,14 +15,15 @@ import (
 )
 
 var (
-	user32                  = windows.NewLazySystemDLL("user32.dll")
-	ole32                   = windows.NewLazySystemDLL("ole32.dll")
-	procGetSystemMetrics    = user32.NewProc("GetSystemMetrics")
-	procSetProcessDPIAware  = user32.NewProc("SetProcessDPIAware")
-	procSystemParametersW   = user32.NewProc("SystemParametersInfoW")
-	procCoInitializeEx      = ole32.NewProc("CoInitializeEx")
-	procCoUninitialize      = ole32.NewProc("CoUninitialize")
-	procCoCreateInstance    = ole32.NewProc("CoCreateInstance")
+	user32                 = windows.NewLazySystemDLL("user32.dll")
+	ole32                  = windows.NewLazySystemDLL("ole32.dll")
+	procGetSystemMetrics   = user32.NewProc("GetSystemMetrics")
+	procSetProcessDPIAware = user32.NewProc("SetProcessDPIAware")
+	procSystemParametersW  = user32.NewProc("SystemParametersInfoW")
+	procCoInitializeEx     = ole32.NewProc("CoInitializeEx")
+	procCoUninitialize     = ole32.NewProc("CoUninitialize")
+	procCoCreateInstance   = ole32.NewProc("CoCreateInstance")
+	procCoTaskMemFree      = ole32.NewProc("CoTaskMemFree")
 )
 
 const (
@@ -50,6 +51,21 @@ var (
 	}
 )
 
+type winRect struct {
+	Left   int32
+	Top    int32
+	Right  int32
+	Bottom int32
+}
+
+type MonitorInfo struct {
+	Index  int    `json:"index"`
+	ID     string `json:"id"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
+	Label  string `json:"label"`
+}
+
 func GetScreenResolution() (int, int) {
 	_, _, _ = procSetProcessDPIAware.Call()
 	w, _, _ := procGetSystemMetrics.Call(uintptr(smCXScreen))
@@ -58,6 +74,86 @@ func GetScreenResolution() (int, int) {
 		return 1366, 768
 	}
 	return int(w), int(h)
+}
+
+func ListMonitors() []MonitorInfo {
+	_, _, _ = procSetProcessDPIAware.Call()
+	hr, _, _ := procCoInitializeEx.Call(0, uintptr(coinitApartment))
+	if hr == 0 || hr == 1 {
+		defer procCoUninitialize.Call()
+	}
+
+	var obj uintptr
+	hr, _, _ = procCoCreateInstance.Call(
+		uintptr(unsafe.Pointer(&clsidDesktopWallpaper)),
+		0,
+		uintptr(clsctxLocalServer),
+		uintptr(unsafe.Pointer(&iidIDesktopWallpaper)),
+		uintptr(unsafe.Pointer(&obj)),
+	)
+	if hr != 0 || obj == 0 {
+		w, h := GetScreenResolution()
+		return []MonitorInfo{{Index: 1, ID: "", Width: w, Height: h, Label: fmt.Sprintf("Monitor Principal (%dx%d)", w, h)}}
+	}
+	vtable := *(*[16]uintptr)(unsafe.Pointer(*(*uintptr)(unsafe.Pointer(obj))))
+	defer syscall.SyscallN(vtable[2], obj)
+
+	var count uint32
+	// GetMonitorDevicePathCount (index 6)
+	hr, _, _ = syscall.SyscallN(vtable[6], obj, uintptr(unsafe.Pointer(&count)))
+	if hr != 0 || count == 0 {
+		w, h := GetScreenResolution()
+		return []MonitorInfo{{Index: 1, ID: "", Width: w, Height: h, Label: fmt.Sprintf("Monitor Principal (%dx%d)", w, h)}}
+	}
+
+	var monitors []MonitorInfo
+	for i := uint32(0); i < count; i++ {
+		var idPtr *uint16
+		// GetMonitorDevicePathAt (index 5)
+		hr, _, _ = syscall.SyscallN(vtable[5], obj, uintptr(i), uintptr(unsafe.Pointer(&idPtr)))
+		if hr != 0 || idPtr == nil {
+			continue
+		}
+		devID := windows.UTF16PtrToString(idPtr)
+		procCoTaskMemFree.Call(uintptr(unsafe.Pointer(idPtr)))
+
+		w, h := GetScreenResolution()
+		if idUTF16, err := windows.UTF16PtrFromString(devID); err == nil {
+			var rect winRect
+			// GetMonitorRECT (index 7)
+			if rhr, _, _ := syscall.SyscallN(vtable[7], obj, uintptr(unsafe.Pointer(idUTF16)), uintptr(unsafe.Pointer(&rect))); rhr == 0 {
+				rw := int(rect.Right - rect.Left)
+				rh := int(rect.Bottom - rect.Top)
+				if rw >= 640 && rh >= 480 {
+					w, h = rw, rh
+				}
+			}
+		}
+		idx := len(monitors) + 1
+		monitors = append(monitors, MonitorInfo{
+			Index:  idx,
+			ID:     devID,
+			Width:  w,
+			Height: h,
+			Label:  fmt.Sprintf("Monitor %d (%dx%d)", idx, w, h),
+		})
+	}
+	if len(monitors) == 0 {
+		w, h := GetScreenResolution()
+		return []MonitorInfo{{Index: 1, ID: "", Width: w, Height: h, Label: fmt.Sprintf("Monitor Principal (%dx%d)", w, h)}}
+	}
+	return monitors
+}
+
+func ResolutionForMonitor(monitorID string) (int, int) {
+	if strings.TrimSpace(monitorID) != "" {
+		for _, m := range ListMonitors() {
+			if m.ID == monitorID {
+				return m.Width, m.Height
+			}
+		}
+	}
+	return GetScreenResolution()
 }
 
 func GetCurrentWallpaper() string {
@@ -83,10 +179,9 @@ func setDesktopStyleFill() {
 	_ = k.SetStringValue("TileWallpaper", "0")
 }
 
-// setWallpaperViaCOM chama IDesktopWallpaper::SetWallpaper(NULL, path) diretamente via vtable COM.
-func setWallpaperViaCOM(absPath string) error {
+// setWallpaperViaCOM chama IDesktopWallpaper::SetWallpaper(monitorID, path) via vtable COM.
+func setWallpaperViaCOM(monitorID, absPath string) error {
 	hr, _, _ := procCoInitializeEx.Call(0, uintptr(coinitApartment))
-	// S_OK (0) ou S_FALSE (1) precisam de CoUninitialize
 	if hr == 0 || hr == 1 {
 		defer procCoUninitialize.Call()
 	}
@@ -104,15 +199,23 @@ func setWallpaperViaCOM(absPath string) error {
 	}
 
 	vtable := *(*[16]uintptr)(unsafe.Pointer(*(*uintptr)(unsafe.Pointer(obj))))
-	// Release (index 2)
 	defer syscall.SyscallN(vtable[2], obj)
+
+	var monPtr uintptr
+	if strings.TrimSpace(monitorID) != "" {
+		mUTF16, err := windows.UTF16PtrFromString(monitorID)
+		if err != nil {
+			return err
+		}
+		monPtr = uintptr(unsafe.Pointer(mUTF16))
+	}
 
 	pathUTF16, err := windows.UTF16PtrFromString(absPath)
 	if err != nil {
 		return err
 	}
-	// SetWallpaper (index 3): HRESULT SetWallpaper(LPCWSTR monitorID, LPCWSTR wallpaper)
-	hr, _, _ = syscall.SyscallN(vtable[3], obj, 0, uintptr(unsafe.Pointer(pathUTF16)))
+	// SetWallpaper (index 3)
+	hr, _, _ = syscall.SyscallN(vtable[3], obj, monPtr, uintptr(unsafe.Pointer(pathUTF16)))
 	if hr != 0 {
 		return fmt.Errorf("IDesktopWallpaper::SetWallpaper falhou: HRESULT=0x%X", hr)
 	}
@@ -120,6 +223,10 @@ func setWallpaperViaCOM(absPath string) error {
 }
 
 func ApplyWallpaper(path string) error {
+	return ApplyWallpaperToMonitor("", path)
+}
+
+func ApplyWallpaperToMonitor(monitorID, path string) error {
 	abs, err := filepath.Abs(path)
 	if err != nil {
 		return err
@@ -129,11 +236,10 @@ func ApplyWallpaper(path string) error {
 	}
 	setDesktopStyleFill()
 
-	if err := setWallpaperViaCOM(abs); err == nil {
+	if err := setWallpaperViaCOM(monitorID, abs); err == nil {
 		return nil
 	}
 
-	// Fallback classico
 	pathUTF16, err := windows.UTF16PtrFromString(abs)
 	if err != nil {
 		return err
