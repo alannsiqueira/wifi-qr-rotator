@@ -11,6 +11,7 @@
     --card: #16221c;
     --card-border: #24382e;
     --accent: #a6ce39;
+    --emerald: #10b981;
     --accent-dark: #004d1f;
     --text: #eef5f0;
     --muted: #93a89c;
@@ -20,12 +21,15 @@
   * { box-sizing: border-box; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
   body { margin: 0; background: var(--bg); color: var(--text); padding: 24px; }
   .wrap { max-width: 1080px; margin: 0 auto; }
-  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; border-bottom: 1px solid var(--card-border); padding-bottom: 14px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 20px; border-bottom: 1px solid var(--card-border); padding-bottom: 14px; }
   h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
+  .brand-svg { width: 32px; height: 32px; flex-shrink: 0; border-radius: 8px; box-shadow: 0 2px 10px rgba(16,185,129,.28); }
   .badge { background: var(--accent-dark); color: var(--accent); font-size: 12px; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
   .status-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
-  .stat { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 12px 14px; }
-  .stat .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .stat { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 12px 14px; position: relative; transition: border-color .2s; }
+  .stat.clickable { cursor: pointer; }
+  .stat.clickable:hover { border-color: var(--accent); }
+  .stat .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
   .stat .val { font-size: 15px; font-weight: 700; margin-top: 4px; color: var(--accent); word-break: break-all; }
   .grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 18px; }
   .panel { background: var(--card); border: 1px solid var(--card-border); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
@@ -45,20 +49,28 @@
   .check { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0; cursor: pointer; }
   .check input { width: 16px; height: 16px; accent-color: var(--accent); }
   .days { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
-  .day-chip { background: #0d1511; border: 1px solid #2b4236; padding: 5px 9px; border-radius: 8px; font-size: 12px; cursor: pointer; user-select: none; }
+  .day-chip { background: #0d1511; border: 1px solid #2b4236; padding: 5px 9px; border-radius: 8px; font-size: 12px; cursor: pointer; user-select: none; transition: all .15s; }
   .day-chip.on { background: var(--accent-dark); border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
   button {
     border: 0; border-radius: 9px; padding: 9px 15px; font-size: 13px; font-weight: 600; cursor: pointer;
-    transition: opacity .15s;
+    transition: opacity .15s, transform .1s, background .15s;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
   }
-  button:hover { opacity: .9; }
-  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:hover:not(:disabled) { opacity: .92; }
+  button:active:not(:disabled) { transform: scale(0.98); }
+  button:disabled { opacity: .55; cursor: not-allowed; }
   .btn-primary { background: var(--accent); color: #0a140e; }
   .btn-sec { background: #22362c; color: var(--text); border: 1px solid #324f40; }
   .btn-danger { background: #4a1e1e; color: #ffb3b3; border: 1px solid #7c3030; }
-  .preview-box { background: #0a100d; border: 1px solid var(--card-border); border-radius: 10px; padding: 10px; text-align: center; }
-  .preview-box img { width: 100%; border-radius: 6px; display: block; }
+  .preview-box { background: #0a100d; border: 1px solid var(--card-border); border-radius: 10px; padding: 10px; text-align: center; position: relative; min-height: 190px; overflow: hidden; }
+  .preview-box img { width: 100%; border-radius: 6px; display: block; transition: opacity .25s ease; }
+  .preview-box.loading img { opacity: .22; }
+  .preview-loader {
+    position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    background: rgba(10, 16, 13, 0.68); backdrop-filter: blur(2px); color: var(--text); font-size: 12.5px; z-index: 2;
+  }
+  .preview-box.loading .preview-loader { display: flex; }
   .msg { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-top: 10px; display: none; white-space: pre-wrap; }
   .msg.ok { display: block; background: #123322; border: 1px solid var(--ok); color: #b8f5d0; }
   .msg.err { display: block; background: #3b1717; border: 1px solid var(--danger); color: #ffd0d0; }
@@ -71,17 +83,174 @@
   .gs-steps li { margin-bottom: 4px; }
   pre.logs { background: #0a100d; border: 1px solid var(--card-border); border-radius: 8px; padding: 10px; max-height: 220px; overflow: auto; font-size: 11.5px; color: #b8c9bf; white-space: pre-wrap; }
   .hint { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+
+  /* ===== Animações SVG e Loaders ===== */
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes wifiWave {
+    0%, 100% { opacity: .28; }
+    45% { opacity: 1; }
+  }
+  @keyframes pulseRing {
+    0% { transform: scale(.88); opacity: .75; }
+    100% { transform: scale(1.32); opacity: 0; }
+  }
+  @keyframes shimmerBar {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(220%); }
+  }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(14px) scale(.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: scale(.93); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  .svg-spin { width: 15px; height: 15px; animation: spin .8s linear infinite; flex-shrink: 0; }
+  .svg-icon { width: 15px; height: 15px; flex-shrink: 0; }
+  .wifi-arc-1 { animation: wifiWave 1.4s ease-in-out infinite; animation-delay: .15s; }
+  .wifi-arc-2 { animation: wifiWave 1.4s ease-in-out infinite; animation-delay: .42s; }
+
+  /* Splash / Loader Inicial */
+  .initial-loader {
+    position: fixed; inset: 0; z-index: 9999;
+    background: radial-gradient(circle at 50% 40%, #14261d 0%, #0b120e 75%);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+    transition: opacity .35s ease, visibility .35s ease;
+  }
+  .initial-loader.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  .loader-emblem { position: relative; width: 92px; height: 92px; display: flex; align-items: center; justify-content: center; }
+  .loader-emblem .ring {
+    position: absolute; inset: -8px; border-radius: 26px; border: 2px solid rgba(16,185,129,.45);
+    animation: pulseRing 1.8s cubic-bezier(.22,.61,.36,1) infinite;
+  }
+  .loader-emblem .ring.r2 { animation-delay: .9s; }
+  .loader-title { font-size: 18px; font-weight: 700; letter-spacing: .2px; color: var(--text); }
+  .loader-sub { font-size: 13px; color: var(--muted); text-align: center; max-width: 340px; }
+  .progress-track { width: 220px; height: 4px; background: rgba(255,255,255,.08); border-radius: 999px; overflow: hidden; }
+  .progress-fill { width: 45%; height: 100%; background: linear-gradient(90deg, var(--emerald), var(--accent)); border-radius: 999px; animation: shimmerBar 1.3s ease-in-out infinite; }
+
+  /* Modal de Progresso de Operação (Troca de Senha / Salvar / Atualizar) */
+  .action-overlay {
+    position: fixed; inset: 0; z-index: 9500;
+    background: rgba(8, 13, 10, 0.78); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; padding: 20px;
+  }
+  .action-overlay.show { display: flex; }
+  .action-card {
+    width: 100%; max-width: 460px; background: var(--card); border: 1px solid #2f4b3d;
+    border-radius: 18px; padding: 26px 24px 22px; box-shadow: 0 24px 60px rgba(0,0,0,.55);
+    text-align: center; animation: popIn .22s ease;
+  }
+  .action-icon-wrap { width: 76px; height: 76px; margin: 0 auto 14px; position: relative; display: flex; align-items: center; justify-content: center; }
+  .action-card h3 { margin: 0 0 6px; font-size: 18px; color: var(--text); }
+  .action-card .action-sub { font-size: 13px; color: var(--muted); margin: 0 0 16px; line-height: 1.45; }
+  .step-list { list-style: none; margin: 0 0 16px; padding: 0; text-align: left; background: #0d1511; border: 1px solid #24382e; border-radius: 12px; padding: 10px 14px; }
+  .step-list li { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 13px; color: var(--muted); border-bottom: 1px solid rgba(255,255,255,.04); }
+  .step-list li:last-child { border-bottom: 0; }
+  .step-list li.active { color: var(--text); font-weight: 600; }
+  .step-list li.done { color: #b8f5d0; }
+  .step-list li.err { color: #ffb3b3; }
+  .action-result-pass {
+    display: none; align-items: center; justify-content: space-between; gap: 10px;
+    background: #102a1d; border: 1px solid var(--ok); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; text-align: left;
+  }
+  .action-result-pass.show { display: flex; }
+  .action-result-pass .pw-val { font-size: 20px; font-weight: 800; color: var(--accent); letter-spacing: .8px; }
+  .action-meta { font-size: 12px; color: var(--muted); margin-top: 8px; min-height: 18px; }
+  .action-footer { display: none; justify-content: center; gap: 10px; margin-top: 16px; }
+  .action-footer.show { display: flex; }
+
+  /* Toasts Flutuantes */
+  .toast-stack {
+    position: fixed; right: 20px; bottom: 20px; z-index: 9800;
+    display: flex; flex-direction: column; gap: 10px; max-width: 380px; width: calc(100vw - 40px); pointer-events: none;
+  }
+  .toast {
+    pointer-events: auto; display: flex; align-items: flex-start; gap: 10px;
+    background: #16261e; border: 1px solid #2e4b3c; color: var(--text);
+    border-radius: 12px; padding: 12px 14px; box-shadow: 0 12px 32px rgba(0,0,0,.45);
+    font-size: 13px; line-height: 1.4; animation: toastIn .22s ease;
+  }
+  .toast.ok { border-color: var(--ok); background: #112b1e; }
+  .toast.err { border-color: var(--danger); background: #311515; }
+  .toast.info { border-color: var(--emerald); background: #112622; }
+  .toast-body { flex: 1; white-space: pre-wrap; word-break: break-word; }
+  .toast-title { font-weight: 700; margin-bottom: 2px; font-size: 13px; }
+  .toast-close { background: transparent; border: 0; color: var(--muted); padding: 0 4px; font-size: 16px; line-height: 1; cursor: pointer; }
+  .toast-close:hover { color: var(--text); }
+
   @media (max-width: 860px) { .grid, .status-bar { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
+
+<!-- Loader Inicial Animado (SVG) -->
+<div id="initialLoader" class="initial-loader" role="status" aria-live="polite">
+  <div class="loader-emblem">
+    <div class="ring"></div>
+    <div class="ring r2"></div>
+    <svg width="78" height="78" viewBox="0 0 64 64" aria-hidden="true">
+      <defs>
+        <linearGradient id="splashGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#10B981" />
+          <stop offset="100%" stop-color="#047857" />
+        </linearGradient>
+      </defs>
+      <rect x="2.5" y="2.5" width="59" height="59" rx="15" fill="url(#splashGrad)" stroke="rgba(255,255,255,0.22)" stroke-width="1.5" />
+      <path class="wifi-arc-2" d="M12.5 24.5 A27.5 27.5 0 0 1 51.5 24.5" fill="none" stroke="#ffffff" stroke-width="5.6" stroke-linecap="round" />
+      <path class="wifi-arc-1" d="M19.5 31.5 A17.5 17.5 0 0 1 44.5 31.5" fill="none" stroke="#ffffff" stroke-width="5.6" stroke-linecap="round" />
+      <rect x="24.5" y="37" width="15" height="15" rx="2.6" fill="none" stroke="#ffffff" stroke-width="3.6" />
+      <rect x="29" y="41.5" width="6" height="6" rx="0.8" fill="#ffffff" />
+    </svg>
+  </div>
+  <div class="loader-title">Wi-Fi QR Rotator</div>
+  <div class="loader-sub" id="initialLoaderText">Carregando configurações, roteador e tarefa do Windows...</div>
+  <div class="progress-track"><div class="progress-fill"></div></div>
+</div>
+
+<!-- Modal de Progresso de Operação (Troca de Senha / Atualização / Salvar) -->
+<div id="actionOverlay" class="action-overlay" role="dialog" aria-modal="true" aria-labelledby="actTitle">
+  <div class="action-card">
+    <div class="action-icon-wrap" id="actIcon"></div>
+    <h3 id="actTitle">Processando...</h3>
+    <p class="action-sub" id="actSub">Aguarde um instante enquanto concluímos a operação.</p>
+    <div id="actPassBox" class="action-result-pass">
+      <div>
+        <div class="hint" style="margin:0">Nova senha Wi-Fi aplicada</div>
+        <div class="pw-val" id="actPassVal">—</div>
+      </div>
+      <button type="button" class="btn-primary" id="btnCopyNewPw" onclick="copyActionPassword()">Copiar</button>
+    </div>
+    <ul class="step-list" id="actSteps"></ul>
+    <div id="actProgressTrack" class="progress-track" style="width:100%"><div class="progress-fill"></div></div>
+    <div class="action-meta" id="actMeta"></div>
+    <div class="action-footer" id="actFooter">
+      <button type="button" class="btn-primary" onclick="closeActionOverlay()">Concluir</button>
+    </div>
+  </div>
+</div>
+
+<!-- Toasts de Feedback -->
+<div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
 <div class="wrap">
   <header>
-    <h1>Wi-Fi QR Rotator <span class="badge" id="verBadge">v1.2</span></h1>
+    <h1>
+      <svg class="brand-svg" viewBox="0 0 64 64" aria-hidden="true">
+        <defs><linearGradient id="hdrG" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#10B981"/><stop offset="100%" stop-color="#047857"/></linearGradient></defs>
+        <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#hdrG)"/>
+        <path d="M12.5 24.5 A27.5 27.5 0 0 1 51.5 24.5" fill="none" stroke="#fff" stroke-width="5.8" stroke-linecap="round"/>
+        <path d="M19.5 31.5 A17.5 17.5 0 0 1 44.5 31.5" fill="none" stroke="#fff" stroke-width="5.8" stroke-linecap="round"/>
+        <rect x="24.5" y="37" width="15" height="15" rx="2.5" fill="none" stroke="#fff" stroke-width="3.6"/>
+        <rect x="29" y="41.5" width="6" height="6" fill="#fff"/>
+      </svg>
+      Wi-Fi QR Rotator <span class="badge" id="verBadge">v2.1</span>
+    </h1>
     <div class="btns" style="margin:0">
       <button class="btn-sec" id="btnCheckUpd" onclick="checkUpdate(true)">Verificar Atualizações</button>
-      <button class="btn-sec" onclick="runNow()">Trocar Senha Agora</button>
-      <button class="btn-primary" onclick="saveConfig()">Salvar e Ativar</button>
+      <button class="btn-sec" id="btnRunNow" onclick="runNow()">Trocar Senha Agora</button>
+      <button class="btn-primary" id="btnSave" onclick="saveConfig()">Salvar e Ativar</button>
     </div>
   </header>
 
@@ -97,7 +266,13 @@
   </div>
 
   <div class="status-bar">
-    <div class="stat"><div class="lbl">Senha Atual</div><div class="val" id="stPass">—</div></div>
+    <div class="stat clickable" onclick="copyCurrentPassword()" title="Clique para copiar a senha atual">
+      <div class="lbl">
+        <span>Senha Atual</span>
+        <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      </div>
+      <div class="val" id="stPass">—</div>
+    </div>
     <div class="stat"><div class="lbl">Última Troca</div><div class="val" id="stLast">—</div></div>
     <div class="stat"><div class="lbl">Tarefa Windows</div><div class="val" id="stTask">—</div></div>
     <div class="stat"><div class="lbl">Resolução Tela</div><div class="val" id="stRes">—</div></div>
@@ -170,7 +345,7 @@
           <label>Caminho da planilha local (.xlsx ou .csv)</label>
           <div class="input-browse">
             <input type="text" id="sCsvPath" />
-            <button type="button" class="btn-sec" onclick="browseSpreadsheet()">Procurar...</button>
+            <button type="button" class="btn-sec" id="btnBrowseSheet" onclick="browseSpreadsheet()">Procurar...</button>
           </div>
           <div class="hint">Use extensão .xlsx para gerar o Excel formatado (aba Senha Atual com QR Code + aba Historico), ou .csv para tabela simples.</div>
         </div>
@@ -241,7 +416,7 @@
           <label>Arquivo base de logo/fundo (nunca é alterado)</label>
           <div class="input-browse">
             <input type="text" id="wBase" placeholder="C:\logo.jpg" />
-            <button type="button" class="btn-sec" onclick="browseImage()">Procurar...</button>
+            <button type="button" class="btn-sec" id="btnBrowseImg" onclick="browseImage()">Procurar...</button>
           </div>
         </div>
         <div class="field">
@@ -267,10 +442,17 @@
         <label class="check"><input type="checkbox" id="wShowPass" checked /> Mostrar a senha escrita abaixo do QR Code</label>
 
         <div class="btns" style="margin-bottom:10px">
-          <button class="btn-sec" onclick="refreshPreview()">Atualizar Pré-visualização</button>
-          <button class="btn-sec" onclick="openPlaquePDF()">Gerar Placa A4 (PDF)</button>
+          <button class="btn-sec" id="btnRefreshPrev" onclick="refreshPreview()">Atualizar Pré-visualização</button>
+          <button class="btn-sec" id="btnPlaquePdf" onclick="openPlaquePDF()">Gerar Placa A4 (PDF)</button>
         </div>
-        <div class="preview-box">
+        <div class="preview-box loading" id="previewBox">
+          <div class="preview-loader" id="previewLoader">
+            <svg class="svg-spin" style="width:28px;height:28px;color:var(--accent)" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="9.5" stroke="currentColor" stroke-width="2.5" opacity="0.22" />
+              <path d="M21.5 12a9.5 9.5 0 0 0-9.5-9.5" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" />
+            </svg>
+            <span>Renderizando QR Code offline...</span>
+          </div>
           <img id="previewImg" alt="Pré-visualização do papel de parede" />
           <div class="hint" style="margin-top:6px">Amostra gerada 100% offline na resolução real da tela.</div>
         </div>
@@ -280,11 +462,11 @@
         <h2>Logs Recentes</h2>
         <pre class="logs" id="logsBox">Carregando...</pre>
         <div class="btns">
-          <button class="btn-sec" onclick="loadLogs()">Atualizar Logs</button>
+          <button class="btn-sec" id="btnLoadLogs" onclick="loadLogs(true)">Atualizar Logs</button>
           <button class="btn-sec" onclick="exportProfile()">Exportar Perfil (Franquia)</button>
-          <button class="btn-sec" onclick="document.getElementById('profFile').click()">Importar Perfil</button>
+          <button class="btn-sec" id="btnImportProf" onclick="document.getElementById('profFile').click()">Importar Perfil</button>
           <input type="file" id="profFile" accept=".json" style="display:none" onchange="importProfile(this)" />
-          <button class="btn-danger" onclick="uninstallApp()">Desinstalar e Restaurar Fundo</button>
+          <button class="btn-danger" id="btnUninstall" onclick="uninstallApp()">Desinstalar e Restaurar Fundo</button>
         </div>
       </div>
     </div>
@@ -299,6 +481,192 @@ const DAY_LIST = [
 let selectedDays = new Set(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']);
 let discoveredSSIDs = [];
 let availableDrivers = [];
+let isFirstLoad = true;
+let actionTimer = null;
+let actionStepTimer = null;
+let lastActionPassword = '';
+
+/* ===== SVGs reutilizáveis ===== */
+const SVG_SPINNER = `<svg class="svg-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.6" opacity="0.25"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>`;
+const SVG_CHECK = `<svg class="svg-icon" style="color:var(--ok)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10" opacity="0.22" fill="currentColor" stroke="none"/><path d="M20 6L9 17l-5-5"/></svg>`;
+const SVG_ERR = `<svg class="svg-icon" style="color:var(--danger)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`;
+const SVG_INFO = `<svg class="svg-icon" style="color:var(--emerald)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`;
+const SVG_DOT = `<svg class="svg-icon" style="color:var(--muted)" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor" opacity="0.45"/></svg>`;
+
+const SVG_MODAL_LOADING = `
+<svg width="74" height="74" viewBox="0 0 74 74" aria-hidden="true">
+  <circle cx="37" cy="37" r="33" fill="none" stroke="rgba(166,206,57,0.16)" stroke-width="3.5"/>
+  <path d="M37 4 A33 33 0 0 1 70 37" fill="none" stroke="#a6ce39" stroke-width="3.8" stroke-linecap="round">
+    <animateTransform attributeName="transform" type="rotate" from="0 37 37" to="360 37 37" dur="1s" repeatCount="indefinite"/>
+  </path>
+  <rect x="17" y="17" width="40" height="40" rx="10" fill="#047857"/>
+  <path class="wifi-arc-2" d="M23.5 31.5 A19 19 0 0 1 50.5 31.5" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/>
+  <path class="wifi-arc-1" d="M28 36.2 A12 12 0 0 1 46 36.2" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/>
+  <rect x="32.2" y="40" width="9.6" height="9.6" rx="1.8" fill="none" stroke="#fff" stroke-width="2.4"/>
+  <rect x="35.1" y="42.9" width="3.8" height="3.8" fill="#fff"/>
+</svg>`;
+
+const SVG_MODAL_SUCCESS = `
+<svg width="74" height="74" viewBox="0 0 74 74" aria-hidden="true">
+  <circle cx="37" cy="37" r="33" fill="rgba(61,220,132,0.14)" stroke="#3ddc84" stroke-width="3"/>
+  <path d="M23 38.5 L33 48.5 L52 27.5" fill="none" stroke="#3ddc84" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>`;
+
+const SVG_MODAL_ERROR = `
+<svg width="74" height="74" viewBox="0 0 74 74" aria-hidden="true">
+  <circle cx="37" cy="37" r="33" fill="rgba(229,83,83,0.14)" stroke="#e55353" stroke-width="3"/>
+  <path d="M26 26 L48 48 M48 26 L26 48" fill="none" stroke="#e55353" stroke-width="5" stroke-linecap="round"/>
+</svg>`;
+
+function setBtnLoading(btnOrId, loading, loadingText) {
+  const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+  if (!btn) return;
+  if (loading) {
+    if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = SVG_SPINNER + '<span>' + (loadingText || 'Aguarde...') + '</span>';
+  } else {
+    btn.disabled = false;
+    if (btn.dataset.origHtml) {
+      btn.innerHTML = btn.dataset.origHtml;
+      delete btn.dataset.origHtml;
+    }
+  }
+}
+
+function showToast(type, title, text, durationMs = 4500) {
+  const stack = document.getElementById('toastStack');
+  if (!stack) return;
+  const el = document.createElement('div');
+  el.className = 'toast ' + (type === 'ok' ? 'ok' : type === 'err' ? 'err' : 'info');
+  const icon = type === 'ok' ? SVG_CHECK : type === 'err' ? SVG_ERR : SVG_INFO;
+  el.innerHTML = icon + '<div class="toast-body"><div class="toast-title"></div><div class="toast-msg"></div></div><button class="toast-close" aria-label="Fechar">&times;</button>';
+  el.querySelector('.toast-title').textContent = title || (type === 'ok' ? 'Sucesso' : type === 'err' ? 'Erro' : 'Aviso');
+  el.querySelector('.toast-msg').textContent = text || '';
+  const dismiss = () => { if (el.parentNode) el.parentNode.removeChild(el); };
+  el.querySelector('.toast-close').onclick = dismiss;
+  stack.appendChild(el);
+  if (durationMs > 0) setTimeout(dismiss, durationMs);
+}
+
+function openActionOverlay(title, subtitle, steps) {
+  clearInterval(actionTimer);
+  clearInterval(actionStepTimer);
+  lastActionPassword = '';
+  document.getElementById('actIcon').innerHTML = SVG_MODAL_LOADING;
+  document.getElementById('actTitle').textContent = title;
+  document.getElementById('actSub').textContent = subtitle;
+  document.getElementById('actPassBox').classList.remove('show');
+  document.getElementById('actProgressTrack').style.display = 'block';
+  document.getElementById('actFooter').classList.remove('show');
+
+  const ul = document.getElementById('actSteps');
+  ul.innerHTML = '';
+  (steps || []).forEach((s, idx) => {
+    const li = document.createElement('li');
+    li.dataset.idx = String(idx);
+    li.className = idx === 0 ? 'active' : '';
+    li.innerHTML = (idx === 0 ? SVG_SPINNER : SVG_DOT) + '<span></span>';
+    li.querySelector('span').textContent = s;
+    ul.appendChild(li);
+  });
+  ul.style.display = (steps && steps.length) ? 'block' : 'none';
+
+  const startedAt = Date.now();
+  const metaEl = document.getElementById('actMeta');
+  metaEl.textContent = 'Tempo decorrido: 0s';
+  actionTimer = setInterval(() => {
+    const sec = Math.floor((Date.now() - startedAt) / 1000);
+    metaEl.textContent = `Tempo decorrido: ${sec}s`;
+  }, 500);
+
+  if (steps && steps.length > 1) {
+    let cur = 0;
+    actionStepTimer = setInterval(() => {
+      if (cur < steps.length - 1) {
+        setActionStep(cur, 'done');
+        cur++;
+        setActionStep(cur, 'active');
+      }
+    }, 2400);
+  }
+
+  document.getElementById('actionOverlay').classList.add('show');
+}
+
+function setActionStep(idx, state) {
+  const li = document.querySelector(`#actSteps li[data-idx="${idx}"]`);
+  if (!li) return;
+  li.className = state;
+  const span = li.querySelector('span');
+  const txt = span ? span.textContent : '';
+  const icon = state === 'done' ? SVG_CHECK : state === 'err' ? SVG_ERR : state === 'active' ? SVG_SPINNER : SVG_DOT;
+  li.innerHTML = icon + '<span></span>';
+  li.querySelector('span').textContent = txt;
+}
+
+function finishActionOverlay(ok, title, subtitle, newPassword, metaText) {
+  clearInterval(actionTimer);
+  clearInterval(actionStepTimer);
+  document.getElementById('actIcon').innerHTML = ok ? SVG_MODAL_SUCCESS : SVG_MODAL_ERROR;
+  document.getElementById('actTitle').textContent = title;
+  document.getElementById('actSub').textContent = subtitle;
+  document.getElementById('actProgressTrack').style.display = 'none';
+  document.getElementById('actFooter').classList.add('show');
+  if (metaText !== undefined) document.getElementById('actMeta').textContent = metaText;
+
+  const items = document.querySelectorAll('#actSteps li');
+  items.forEach((li, i) => {
+    if (ok) {
+      setActionStep(i, 'done');
+    } else if (li.classList.contains('active') || i === items.length - 1) {
+      setActionStep(i, 'err');
+    }
+  });
+
+  if (ok && newPassword) {
+    lastActionPassword = newPassword;
+    document.getElementById('actPassVal').textContent = newPassword;
+    document.getElementById('actPassBox').classList.add('show');
+  }
+}
+
+function closeActionOverlay() {
+  clearInterval(actionTimer);
+  clearInterval(actionStepTimer);
+  document.getElementById('actionOverlay').classList.remove('show');
+}
+
+async function copyActionPassword() {
+  if (!lastActionPassword) return;
+  try {
+    await navigator.clipboard.writeText(lastActionPassword);
+    showToast('ok', 'Senha copiada!', `${lastActionPassword} pronta para colar (Ctrl+V).`, 3000);
+  } catch (e) {
+    showToast('err', 'Não foi possível copiar', String(e));
+  }
+}
+
+async function copyCurrentPassword() {
+  const pw = document.getElementById('stPass').textContent.trim();
+  if (!pw || pw === '—' || pw.startsWith('(')) {
+    showToast('info', 'Nenhuma senha ativa', 'Execute uma troca ou salve a configuração primeiro.');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(pw);
+    showToast('ok', 'Senha copiada!', `${pw} pronta para colar (Ctrl+V).`, 3000);
+  } catch (e) {
+    showToast('err', 'Erro ao copiar', String(e));
+  }
+}
+
+function hideInitialLoader() {
+  const el = document.getElementById('initialLoader');
+  if (el && !el.classList.contains('hidden')) {
+    el.classList.add('hidden');
+  }
+}
 
 function renderDays() {
   const wrap = document.getElementById('daysWrap');
@@ -375,92 +743,105 @@ function collectPayload() {
 }
 
 async function loadConfig() {
-  const r = await fetch('/api/config');
-  const d = await r.json();
-  document.getElementById('verBadge').textContent = d.version || 'v1.0';
-  document.getElementById('stPass').textContent = d.config.state.last_password || '(ainda não gerada)';
-  document.getElementById('stLast').textContent = d.config.state.last_rotated || '—';
-  document.getElementById('stTask').textContent = d.task_status || '—';
-  document.getElementById('stRes').textContent = d.screen_res || '—';
+  try {
+    const r = await fetch('/api/config');
+    const d = await r.json();
+    document.getElementById('verBadge').textContent = d.version || 'v2.1';
+    document.getElementById('stPass').textContent = d.config.state.last_password || '(ainda não gerada)';
+    document.getElementById('stLast').textContent = d.config.state.last_rotated || '—';
+    document.getElementById('stTask').textContent = d.task_status || '—';
+    document.getElementById('stRes').textContent = d.screen_res || '—';
 
-  const c = d.config;
-  availableDrivers = d.drivers || [];
-  const selModel = document.getElementById('rModel');
-  selModel.innerHTML = '';
-  availableDrivers.forEach(dr => {
-    const opt = document.createElement('option');
-    opt.value = dr.id;
-    const tag = dr.maturity === 'stable' ? ' [Validado]' : ' [Beta]';
-    opt.textContent = dr.name + tag;
-    selModel.appendChild(opt);
-  });
-  selModel.value = c.router.model || 'zte_f6201b';
-  onDriverChange(false);
+    const c = d.config;
+    availableDrivers = d.drivers || [];
+    const selModel = document.getElementById('rModel');
+    selModel.innerHTML = '';
+    availableDrivers.forEach(dr => {
+      const opt = document.createElement('option');
+      opt.value = dr.id;
+      const tag = dr.maturity === 'stable' ? ' [Validado]' : ' [Beta]';
+      opt.textContent = dr.name + tag;
+      selModel.appendChild(opt);
+    });
+    selModel.value = c.router.model || 'zte_f6201b';
+    onDriverChange(false);
 
-  const selMon = document.getElementById('wMonitor');
-  selMon.innerHTML = '<option value="">Todos os monitores (padrão)</option>';
-  (d.monitors || []).forEach(m => {
-    const opt = document.createElement('option');
-    opt.value = m.id;
-    opt.textContent = m.label;
-    selMon.appendChild(opt);
-  });
-  selMon.value = c.wallpaper.target_monitor_id || '';
+    const selMon = document.getElementById('wMonitor');
+    selMon.innerHTML = '<option value="">Todos os monitores (padrão)</option>';
+    (d.monitors || []).forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.label;
+      selMon.appendChild(opt);
+    });
+    selMon.value = c.wallpaper.target_monitor_id || '';
 
-  const pending = d.pending_count || 0;
-  const qBox = document.getElementById('queueBox');
-  if (pending > 0) {
-    document.getElementById('queueTxt').textContent = `Fila offline: ${pending} registro(s) aguardando sincronização (Excel aberto ou internet offline).`;
-    qBox.classList.add('show');
-  } else {
-    qBox.classList.remove('show');
+    const pending = d.pending_count || 0;
+    const qBox = document.getElementById('queueBox');
+    if (pending > 0) {
+      document.getElementById('queueTxt').textContent = `Fila offline: ${pending} registro(s) aguardando sincronização (Excel aberto ou internet offline).`;
+      qBox.classList.add('show');
+    } else {
+      qBox.classList.remove('show');
+    }
+
+    document.getElementById('rIp').value = c.router.ip || '192.168.1.1';
+    document.getElementById('rUser').value = c.router.username || 'user';
+    document.getElementById('rPassHint').textContent = d.has_router_password ? '(salva com criptografia DPAPI — deixe em branco para manter)' : '(obrigatória)';
+    document.getElementById('rSsid').value = c.router.ssid || '';
+    document.getElementById('rInstId').value = c.router.inst_id || '';
+    document.getElementById('rPrefix').value = c.router.password_prefix || 'cia';
+    document.getElementById('rDigits').value = c.router.password_digit_count || 5;
+    document.getElementById('rMaxUsers').value = c.router.max_users || 32;
+    document.getElementById('rIsolate').checked = !!c.router.isolate_clients;
+
+    document.getElementById('wOn').checked = !!c.wallpaper.enabled;
+    document.getElementById('wBase').value = c.wallpaper.base_logo_path || '';
+    document.getElementById('wTitle').value = c.wallpaper.card_title || 'Wi-Fi Clientes';
+    document.getElementById('wSub').value = c.wallpaper.card_subtitle || 'Aponte a câmera para conectar';
+    document.getElementById('wPos').value = c.wallpaper.position || 'bottom-right';
+    document.getElementById('wShowPass').checked = !!c.wallpaper.show_password;
+    document.getElementById('wAccent').value = c.wallpaper.accent_hex || '#A6CE39';
+
+    document.getElementById('sCsvOn').checked = !!c.storage.local_csv_enabled;
+    document.getElementById('sCsvPath').value = c.storage.local_csv_path || '';
+    document.getElementById('sSheetsUrl').value = c.storage.google_sheets_url || '';
+    document.getElementById('sSheetsOn').checked = !!(c.storage.google_sheets_url && c.storage.google_sheets_url.trim());
+    toggleSheetsBox();
+
+    document.getElementById('scOn').checked = !!c.schedule.enabled;
+    document.getElementById('scMode').value = c.schedule.mode || '6h';
+    document.getElementById('scTimes').value = (c.schedule.times || ['09:00','15:00']).join(', ');
+    document.getElementById('scRetry').checked = !!c.schedule.auto_retry;
+    document.getElementById('appTrayStart').checked = !(c.tray && c.tray.start_with_windows === false);
+    document.getElementById('appAutoUpd').checked = (c.auto_update !== false);
+    selectedDays = new Set(c.schedule.days && c.schedule.days.length ? c.schedule.days : ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']);
+    renderDays();
+    refreshPreview();
+    loadLogs(false);
+    checkUpdate(false);
+  } catch (e) {
+    showMsg('globalMsg', false, 'Erro ao carregar configurações: ' + String(e));
+    showToast('err', 'Falha ao carregar painel', String(e));
+  } finally {
+    if (isFirstLoad) {
+      isFirstLoad = false;
+      setTimeout(hideInitialLoader, 220);
+    }
   }
-
-  document.getElementById('rIp').value = c.router.ip || '192.168.1.1';
-  document.getElementById('rUser').value = c.router.username || 'user';
-  document.getElementById('rPassHint').textContent = d.has_router_password ? '(salva com criptografia DPAPI — deixe em branco para manter)' : '(obrigatória)';
-  document.getElementById('rSsid').value = c.router.ssid || '';
-  document.getElementById('rInstId').value = c.router.inst_id || '';
-  document.getElementById('rPrefix').value = c.router.password_prefix || 'cia';
-  document.getElementById('rDigits').value = c.router.password_digit_count || 5;
-  document.getElementById('rMaxUsers').value = c.router.max_users || 32;
-  document.getElementById('rIsolate').checked = !!c.router.isolate_clients;
-
-  document.getElementById('wOn').checked = !!c.wallpaper.enabled;
-  document.getElementById('wBase').value = c.wallpaper.base_logo_path || '';
-  document.getElementById('wTitle').value = c.wallpaper.card_title || 'Wi-Fi Clientes';
-  document.getElementById('wSub').value = c.wallpaper.card_subtitle || 'Aponte a câmera para conectar';
-  document.getElementById('wPos').value = c.wallpaper.position || 'bottom-right';
-  document.getElementById('wShowPass').checked = !!c.wallpaper.show_password;
-  document.getElementById('wAccent').value = c.wallpaper.accent_hex || '#A6CE39';
-
-  document.getElementById('sCsvOn').checked = !!c.storage.local_csv_enabled;
-  document.getElementById('sCsvPath').value = c.storage.local_csv_path || '';
-  document.getElementById('sSheetsUrl').value = c.storage.google_sheets_url || '';
-  document.getElementById('sSheetsOn').checked = !!(c.storage.google_sheets_url && c.storage.google_sheets_url.trim());
-  toggleSheetsBox();
-
-  document.getElementById('scOn').checked = !!c.schedule.enabled;
-  document.getElementById('scMode').value = c.schedule.mode || '6h';
-  document.getElementById('scTimes').value = (c.schedule.times || ['09:00','15:00']).join(', ');
-  document.getElementById('scRetry').checked = !!c.schedule.auto_retry;
-  document.getElementById('appTrayStart').checked = !(c.tray && c.tray.start_with_windows === false);
-  document.getElementById('appAutoUpd').checked = (c.auto_update !== false);
-  selectedDays = new Set(c.schedule.days && c.schedule.days.length ? c.schedule.days : ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']);
-  renderDays();
-  refreshPreview();
-  loadLogs();
-  checkUpdate(false);
 }
 
 async function checkUpdate(manual) {
-  const btn = document.getElementById('btnCheckUpd');
-  if (manual) { btn.disabled = true; btn.textContent = 'Verificando...'; }
+  if (manual) setBtnLoading('btnCheckUpd', true, 'Verificando...');
   try {
     const r = await fetch('/api/check-update');
     const d = await r.json();
     if (!r.ok) {
-      if (manual) showMsg('globalMsg', false, 'Falha ao verificar atualizações: ' + (d.error || r.status));
+      if (manual) {
+        const msg = 'Falha ao verificar atualizações: ' + (d.error || r.status);
+        showMsg('globalMsg', false, msg);
+        showToast('err', 'Erro na verificação', msg);
+      }
       return;
     }
     const banner = document.getElementById('updateBanner');
@@ -469,41 +850,57 @@ async function checkUpdate(manual) {
       document.getElementById('updSub').textContent = 'Download verificado com SHA-256 direto do GitHub Releases.';
       document.getElementById('updLink').href = d.release_url || '#';
       banner.classList.add('show');
+      if (manual) showToast('info', 'Atualização disponível!', `Nova versão ${d.latest_version} pronta para instalar.`);
     } else {
       banner.classList.remove('show');
-      if (manual) showMsg('globalMsg', true, `Você já está na versão mais recente (${d.current_version}).`);
+      if (manual) {
+        const msg = `Você já está na versão mais recente (${d.current_version}).`;
+        showMsg('globalMsg', true, msg);
+        showToast('ok', 'Tudo atualizado', msg);
+      }
     }
   } catch (e) {
-    if (manual) showMsg('globalMsg', false, 'Erro ao verificar atualizações: ' + String(e));
+    if (manual) {
+      showMsg('globalMsg', false, 'Erro ao verificar atualizações: ' + String(e));
+      showToast('err', 'Erro de rede', String(e));
+    }
   } finally {
-    if (manual) { btn.disabled = false; btn.textContent = 'Verificar Atualizações'; }
+    if (manual) setBtnLoading('btnCheckUpd', false);
   }
 }
 
 async function applyUpdate() {
-  const btn = document.getElementById('btnApplyUpd');
-  btn.disabled = true;
-  btn.textContent = 'Baixando e validando SHA-256...';
+  setBtnLoading('btnApplyUpd', true, 'Baixando...');
+  openActionOverlay(
+    'Atualizando Wi-Fi QR Rotator',
+    'Baixando o executável oficial do GitHub Releases com verificação SHA-256.',
+    [
+      'Baixando nova versão do GitHub Releases',
+      'Validando assinatura SHA-256 do executável',
+      'Aplicando atualização e reiniciando painel'
+    ]
+  );
   try {
     const r = await fetch('/api/apply-update', { method: 'POST' });
     const d = await r.json();
     if (!r.ok) {
-      showMsg('globalMsg', false, 'Erro ao atualizar: ' + (d.error || r.status));
-      btn.disabled = false;
-      btn.textContent = 'Atualizar Agora';
+      const msg = d.error || ('HTTP ' + r.status);
+      showMsg('globalMsg', false, 'Erro ao atualizar: ' + msg);
+      finishActionOverlay(false, 'Falha na atualização', msg, '', '');
+      setBtnLoading('btnApplyUpd', false);
       return;
     }
     showMsg('globalMsg', true, d.message || 'Atualizado! Uma nova aba será aberta automaticamente na versão nova.');
+    finishActionOverlay(true, 'Atualização concluída!', d.message || 'Uma nova aba será aberta automaticamente na versão atualizada.', '', 'Pode fechar esta aba.');
     if (d.updated) {
-      btn.textContent = 'Atualizado! Pode fechar esta aba.';
+      document.getElementById('btnApplyUpd').textContent = 'Atualizado!';
     } else {
-      btn.disabled = false;
-      btn.textContent = 'Atualizar Agora';
+      setBtnLoading('btnApplyUpd', false);
     }
   } catch (e) {
     showMsg('globalMsg', false, String(e));
-    btn.disabled = false;
-    btn.textContent = 'Atualizar Agora';
+    finishActionOverlay(false, 'Erro na atualização', String(e), '', '');
+    setBtnLoading('btnApplyUpd', false);
   }
 }
 
@@ -527,47 +924,58 @@ function onDriverChange(fillDefaultUser = true) {
 }
 
 async function autoDetectRouter() {
-  const btn = document.getElementById('btnAutoDet');
-  btn.disabled = true; btn.textContent = 'Detectando...';
+  setBtnLoading('btnAutoDet', true, 'Detectando...');
   try {
     const r = await fetch('/api/autodetect', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify({ ip: document.getElementById('rIp').value.trim() || '192.168.1.1' })
     });
     const d = await r.json();
-    if (!r.ok) { showMsg('routerMsg', false, d.error || 'Falha na auto-detecção'); return; }
+    if (!r.ok) {
+      showMsg('routerMsg', false, d.error || 'Falha na auto-detecção');
+      showToast('err', 'Auto-detecção falhou', d.error || 'Roteador não respondeu.');
+      return;
+    }
     if (d.detected_model) {
       document.getElementById('rModel').value = d.detected_model;
       onDriverChange(true);
     }
-    showMsg('routerMsg', true, `Detectado: ${d.model_name || d.detected_model}\nEvidência: ${d.evidence}`);
+    const name = d.model_name || d.detected_model;
+    showMsg('routerMsg', true, `Detectado: ${name}\nEvidência: ${d.evidence}`);
+    showToast('ok', 'Roteador detectado!', name);
   } catch (e) {
     showMsg('routerMsg', false, String(e));
+    showToast('err', 'Erro na auto-detecção', String(e));
   } finally {
-    btn.disabled = false; btn.textContent = 'Auto-detectar';
+    setBtnLoading('btnAutoDet', false);
   }
 }
 
 async function flushQueue() {
-  const btn = document.getElementById('btnFlushQ');
-  btn.disabled = true; btn.textContent = 'Sincronizando...';
+  setBtnLoading('btnFlushQ', true, 'Sincronizando...');
   try {
     const r = await fetch('/api/flush-queue', { method: 'POST' });
     const d = await r.json();
-    if (!r.ok) { showMsg('globalMsg', false, d.error || 'Erro ao sincronizar fila'); return; }
-    showMsg('globalMsg', d.remaining === 0, `Fila sincronizada: ${d.processed} processado(s), ${d.remaining} restante(s).`);
+    if (!r.ok) {
+      showMsg('globalMsg', false, d.error || 'Erro ao sincronizar fila');
+      showToast('err', 'Erro ao sincronizar fila', d.error || 'Tente novamente.');
+      return;
+    }
+    const ok = d.remaining === 0;
+    const msg = `Fila sincronizada: ${d.processed} processado(s), ${d.remaining} restante(s).`;
+    showMsg('globalMsg', ok, msg);
+    showToast(ok ? 'ok' : 'info', ok ? 'Fila sincronizada!' : 'Sincronização parcial', msg);
     loadConfig();
   } catch (e) {
     showMsg('globalMsg', false, String(e));
+    showToast('err', 'Erro na fila offline', String(e));
   } finally {
-    btn.disabled = false; btn.textContent = 'Sincronizar Pendências Agora';
+    setBtnLoading('btnFlushQ', false);
   }
 }
 
 async function testRouter() {
-  const btn = document.getElementById('btnTest');
-  btn.disabled = true;
-  btn.textContent = 'Conectando...';
+  setBtnLoading('btnTest', true, 'Conectando ao roteador...');
   try {
     const resp = await fetch('/api/test-router', {
       method: 'POST', headers: {'Content-Type':'application/json'},
@@ -579,7 +987,11 @@ async function testRouter() {
       })
     });
     const d = await resp.json();
-    if (!resp.ok) { showMsg('routerMsg', false, d.error || 'Erro ao conectar'); return; }
+    if (!resp.ok) {
+      showMsg('routerMsg', false, d.error || 'Erro ao conectar');
+      showToast('err', 'Falha na conexão com roteador', d.error || 'Verifique IP, usuário e senha.');
+      return;
+    }
     discoveredSSIDs = d.ssids || [];
     const dl = document.getElementById('ssidList');
     dl.innerHTML = '';
@@ -591,6 +1003,7 @@ async function testRouter() {
     });
     const resumo = discoveredSSIDs.map(s => `• ${s.essid} [${s.inst_id}]`).join('\n');
     showMsg('routerMsg', true, `Conectado! Redes encontradas:\n${resumo || '(nenhuma listada)'}`);
+    showToast('ok', 'Roteador conectado!', `${discoveredSSIDs.length} rede(s) Wi-Fi encontrada(s).`);
     document.getElementById('rSsid').addEventListener('change', () => {
       const val = document.getElementById('rSsid').value.trim();
       const found = discoveredSSIDs.find(x => x.essid.toLowerCase() === val.toLowerCase());
@@ -598,9 +1011,9 @@ async function testRouter() {
     }, {once: false});
   } catch (e) {
     showMsg('routerMsg', false, String(e));
+    showToast('err', 'Erro de conexão', String(e));
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Testar Conexão e Listar Redes Wi-Fi';
+    setBtnLoading('btnTest', false);
   }
 }
 
@@ -610,24 +1023,28 @@ function toggleSheetsBox() {
 }
 
 async function copySheetsScript() {
-  const btn = document.getElementById('btnCopyGs');
+  setBtnLoading('btnCopyGs', true, 'Gerando código...');
   try {
     const r = await fetch('/api/gsheets-script');
     const d = await r.json();
-    if (!r.ok) { showMsg('gsMsg', false, d.error || 'Erro ao gerar código'); return; }
+    if (!r.ok) {
+      showMsg('gsMsg', false, d.error || 'Erro ao gerar código');
+      showToast('err', 'Erro ao gerar código', d.error || '');
+      return;
+    }
     await navigator.clipboard.writeText(d.code);
-    btn.textContent = '✓ Código copiado! Cole no Apps Script (Ctrl+V)';
     showMsg('gsMsg', true, 'Código copiado com chave de segurança automática! Agora cole no Apps Script da sua planilha e implante como App da Web.');
-    setTimeout(() => { btn.textContent = 'Copiar Código do Google Sheets'; }, 3500);
+    showToast('ok', 'Código copiado!', 'Cole (Ctrl+V) no Apps Script do Google Sheets.');
   } catch (e) {
     showMsg('gsMsg', false, 'Erro ao copiar: ' + String(e));
+    showToast('err', 'Erro ao copiar código', String(e));
+  } finally {
+    setBtnLoading('btnCopyGs', false);
   }
 }
 
 async function testSheets() {
-  const btn = document.getElementById('btnTestGs');
-  btn.disabled = true;
-  btn.textContent = 'Testando...';
+  setBtnLoading('btnTestGs', true, 'Testando...');
   try {
     const r = await fetch('/api/test-gsheets', {
       method: 'POST', headers: {'Content-Type':'application/json'},
@@ -637,31 +1054,45 @@ async function testSheets() {
       })
     });
     const d = await r.json();
-    showMsg('gsMsg', r.ok, d.message || d.error || 'Erro no teste');
+    const msg = d.message || d.error || 'Erro no teste';
+    showMsg('gsMsg', r.ok, msg);
+    showToast(r.ok ? 'ok' : 'err', r.ok ? 'Google Sheets conectado!' : 'Erro no Google Sheets', msg);
   } catch (e) {
     showMsg('gsMsg', false, String(e));
+    showToast('err', 'Erro no teste do Google Sheets', String(e));
   } finally {
-    btn.disabled = false;
-    btn.textContent = 'Testar';
+    setBtnLoading('btnTestGs', false);
   }
 }
 
 async function browseImage() {
-  const cur = document.getElementById('wBase').value.trim();
-  const r = await fetch('/api/browse-image?current=' + encodeURIComponent(cur));
-  const d = await r.json();
-  if (r.ok && d.path) {
-    document.getElementById('wBase').value = d.path;
-    refreshPreview();
+  setBtnLoading('btnBrowseImg', true, 'Abrindo...');
+  try {
+    const cur = document.getElementById('wBase').value.trim();
+    const r = await fetch('/api/browse-image?current=' + encodeURIComponent(cur));
+    const d = await r.json();
+    if (r.ok && d.path) {
+      document.getElementById('wBase').value = d.path;
+      refreshPreview();
+      showToast('ok', 'Imagem selecionada', d.path, 3000);
+    }
+  } finally {
+    setBtnLoading('btnBrowseImg', false);
   }
 }
 
 async function browseSpreadsheet() {
-  const cur = document.getElementById('sCsvPath').value.trim();
-  const r = await fetch('/api/browse-spreadsheet?current=' + encodeURIComponent(cur));
-  const d = await r.json();
-  if (r.ok && d.path) {
-    document.getElementById('sCsvPath').value = d.path;
+  setBtnLoading('btnBrowseSheet', true, 'Abrindo...');
+  try {
+    const cur = document.getElementById('sCsvPath').value.trim();
+    const r = await fetch('/api/browse-spreadsheet?current=' + encodeURIComponent(cur));
+    const d = await r.json();
+    if (r.ok && d.path) {
+      document.getElementById('sCsvPath').value = d.path;
+      showToast('ok', 'Planilha selecionada', d.path, 3000);
+    }
+  } finally {
+    setBtnLoading('btnBrowseSheet', false);
   }
 }
 
@@ -678,10 +1109,16 @@ function openPlaquePDF() {
     show: p.wallpaper.show_password ? '1' : '0',
     accent: p.wallpaper.accent_hex
   });
+  showToast('info', 'Gerando Placa A4 (PDF)...', 'A placa será aberta em uma nova aba.', 2800);
   window.open('/api/plaque.pdf?' + q.toString(), '_blank');
 }
 
 async function refreshPreview() {
+  const box = document.getElementById('previewBox');
+  const img = document.getElementById('previewImg');
+  box.classList.add('loading');
+  setBtnLoading('btnRefreshPrev', true, 'Gerando...');
+
   const p = collectPayload();
   const q = new URLSearchParams({
     base: p.wallpaper.base_logo_path,
@@ -694,22 +1131,42 @@ async function refreshPreview() {
     accent: p.wallpaper.accent_hex,
     t: Date.now().toString()
   });
-  document.getElementById('previewImg').src = '/api/preview.png?' + q.toString();
+
+  img.onload = () => {
+    box.classList.remove('loading');
+    setBtnLoading('btnRefreshPrev', false);
+  };
+  img.onerror = () => {
+    box.classList.remove('loading');
+    setBtnLoading('btnRefreshPrev', false);
+    showToast('err', 'Pré-visualização falhou', 'Verifique o caminho da imagem base.');
+  };
+  img.src = '/api/preview.png?' + q.toString();
 }
 
 async function saveConfig() {
+  setBtnLoading('btnSave', true, 'Salvando...');
   try {
     const resp = await fetch('/api/save', {
       method: 'POST', headers: {'Content-Type':'application/json'},
       body: JSON.stringify(collectPayload())
     });
     const d = await resp.json();
-    if (!resp.ok) { showMsg('globalMsg', false, d.error || 'Erro ao salvar'); return; }
-    showMsg('globalMsg', true, d.message || 'Configuração salva e agendamento atualizado!');
+    if (!resp.ok) {
+      showMsg('globalMsg', false, d.error || 'Erro ao salvar');
+      showToast('err', 'Erro ao salvar', d.error || 'Verifique os campos preenchidos.');
+      return;
+    }
+    const msg = d.message || 'Configuração salva e agendamento atualizado!';
+    showMsg('globalMsg', true, msg);
+    showToast('ok', 'Configuração salva!', msg);
     document.getElementById('rPass').value = '';
     loadConfig();
   } catch (e) {
     showMsg('globalMsg', false, String(e));
+    showToast('err', 'Erro ao salvar', String(e));
+  } finally {
+    setBtnLoading('btnSave', false);
   }
 }
 
@@ -720,7 +1177,26 @@ async function runNow() {
     ? 'Gerar/aplicar novo QR Code no papel de parede e gravar nas planilhas agora?'
     : 'Executar uma troca real de senha no roteador e atualizar o papel de parede agora?';
   if (!confirm(promptMsg)) return;
-  showMsg('globalMsg', true, 'Executando rotação ao vivo, gerando QR Code e gravando histórico...');
+
+  setBtnLoading('btnRunNow', true, 'Trocando senha...');
+  openActionOverlay(
+    isManual ? 'Atualizando QR Code Wi-Fi' : 'Trocando Senha Wi-Fi Agora',
+    isManual
+      ? 'Gerando a nova senha, atualizando o papel de parede e registrando nas planilhas.'
+      : 'Comunicando com o roteador de forma segura, gerando o QR Code offline e atualizando o histórico.',
+    isManual
+      ? [
+          'Gerando senha Wi-Fi e preparando QR Code',
+          'Renderizando e aplicando papel de parede offline',
+          'Salvando histórico no Excel e Google Sheets'
+        ]
+      : [
+          'Autenticando no roteador e gravando nova senha Wi-Fi',
+          'Renderizando e aplicando papel de parede com QR Code',
+          'Registrando histórico na planilha local e Google Sheets'
+        ]
+  );
+
   try {
     const resp = await fetch('/api/run-now', {
       method: 'POST',
@@ -728,51 +1204,100 @@ async function runNow() {
       body: JSON.stringify({ custom_password: customPw })
     });
     const d = await resp.json();
-    if (!resp.ok) { showMsg('globalMsg', false, d.error || 'Erro na rotação'); return; }
+    if (!resp.ok) {
+      const errMsg = d.error || 'Erro na rotação';
+      showMsg('globalMsg', false, errMsg);
+      finishActionOverlay(false, 'Erro na troca de senha', errMsg, '', 'Nenhuma alteração pendente foi perdida.');
+      showToast('err', 'Falha na rotação', errMsg);
+      return;
+    }
     if (isManual && d.new_password && navigator.clipboard) {
       navigator.clipboard.writeText(d.new_password).catch(() => {});
     }
-    showMsg('globalMsg', true, `${d.message}${isManual ? ' (senha copiada para o Ctrl+V!)' : ''}\nPlanilha local: ${d.csv_status || 'desativado'} | Google Sheets: ${d.sheets_status || 'desativado'}`);
+    const summary = `Planilha local: ${d.csv_status || 'desativado'} | Google Sheets: ${d.sheets_status || 'desativado'}`;
+    showMsg('globalMsg', true, `${d.message}${isManual ? ' (senha copiada para o Ctrl+V!)' : ''}\n${summary}`);
+    finishActionOverlay(
+      true,
+      'Senha Wi-Fi atualizada!',
+      `${d.message}${isManual ? ' (copiada para o Ctrl+V)' : ''}`,
+      d.new_password || '',
+      summary
+    );
+    showToast('ok', 'Troca concluída!', `Nova senha: ${d.new_password || 'atualizada'}`);
     loadConfig();
   } catch (e) {
     showMsg('globalMsg', false, String(e));
+    finishActionOverlay(false, 'Erro inesperado', String(e), '', '');
+    showToast('err', 'Erro na troca de senha', String(e));
+  } finally {
+    setBtnLoading('btnRunNow', false);
   }
 }
 
-async function loadLogs() {
-  const r = await fetch('/api/logs');
-  const txt = await r.text();
-  document.getElementById('logsBox').textContent = txt || '(sem logs ainda)';
+async function loadLogs(manual) {
+  if (manual) setBtnLoading('btnLoadLogs', true, 'Carregando...');
+  try {
+    const r = await fetch('/api/logs');
+    const txt = await r.text();
+    document.getElementById('logsBox').textContent = txt || '(sem logs ainda)';
+    if (manual) showToast('ok', 'Logs atualizados', 'Histórico mais recente carregado.', 2200);
+  } catch (e) {
+    if (manual) showToast('err', 'Erro ao carregar logs', String(e));
+  } finally {
+    if (manual) setBtnLoading('btnLoadLogs', false);
+  }
 }
 
 function exportProfile() {
+  showToast('info', 'Exportando perfil...', 'O arquivo JSON sanitizado será baixado agora.', 2800);
   window.open('/api/profile/export', '_blank');
 }
 
 async function importProfile(input) {
   const file = input.files && input.files[0];
   if (!file) return;
+  setBtnLoading('btnImportProf', true, 'Importando...');
   try {
     const txt = await file.text();
     const r = await fetch('/api/profile/import', {
       method: 'POST', headers: {'Content-Type':'application/json'}, body: txt
     });
     const d = await r.json();
-    showMsg('globalMsg', r.ok, d.message || d.error);
+    const msg = d.message || d.error;
+    showMsg('globalMsg', r.ok, msg);
+    showToast(r.ok ? 'ok' : 'err', r.ok ? 'Perfil importado!' : 'Erro ao importar perfil', msg);
     if (r.ok) loadConfig();
   } catch (e) {
     showMsg('globalMsg', false, 'Erro ao importar perfil: ' + String(e));
+    showToast('err', 'Erro ao importar perfil', String(e));
   } finally {
     input.value = '';
+    setBtnLoading('btnImportProf', false);
   }
 }
 
 async function uninstallApp() {
   if (!confirm('Desinstalar o agendamento e restaurar o papel de parede original?')) return;
-  const r = await fetch('/api/uninstall', { method: 'POST' });
-  const d = await r.json();
-  showMsg('globalMsg', r.ok, d.message || d.error);
-  loadConfig();
+  setBtnLoading('btnUninstall', true, 'Desinstalando...');
+  openActionOverlay(
+    'Desinstalando agendamento',
+    'Removendo tarefa do Windows, limpando atalhos e restaurando o fundo original.',
+    ['Removendo tarefa agendada e inicialização', 'Restaurando papel de parede original']
+  );
+  try {
+    const r = await fetch('/api/uninstall', { method: 'POST' });
+    const d = await r.json();
+    const msg = d.message || d.error;
+    showMsg('globalMsg', r.ok, msg);
+    finishActionOverlay(r.ok, r.ok ? 'Desinstalação concluída' : 'Erro ao desinstalar', msg, '', '');
+    showToast(r.ok ? 'ok' : 'err', r.ok ? 'Agendamento removido' : 'Erro', msg);
+    loadConfig();
+  } catch (e) {
+    finishActionOverlay(false, 'Erro ao desinstalar', String(e), '', '');
+    showToast('err', 'Erro ao desinstalar', String(e));
+  } finally {
+    setBtnLoading('btnUninstall', false);
+  }
 }
 
 loadConfig();

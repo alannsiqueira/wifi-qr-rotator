@@ -28,6 +28,11 @@ func TestWebUIGetIndexHasCustomFavicon(t *testing.T) {
 	if !strings.Contains(body, `rel="icon"`) || !strings.Contains(body, "data:image/svg+xml") {
 		t.Error("HTML do painel não contém o favicon SVG embutido")
 	}
+	for _, marker := range []string{`id="initialLoader"`, `id="actionOverlay"`, `id="toastStack"`, `id="previewLoader"`, `openActionOverlay`, `setBtnLoading`} {
+		if !strings.Contains(body, marker) {
+			t.Errorf("HTML do painel não contém elemento/função de loading esperado: %s", marker)
+		}
+	}
 }
 
 func TestWebUIGetConfigSanitizesSecrets(t *testing.T) {
