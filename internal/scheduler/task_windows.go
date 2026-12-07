@@ -115,7 +115,7 @@ Register-ScheduledTask -TaskName '%s' -Action $action -Trigger @(%s) -Settings $
 }
 
 func RemoveTask() error {
-	ps := fmt.Sprintf(`Unregister-ScheduledTask -TaskName '%s' -Confirm:$false -ErrorAction SilentlyContinue`, config.TaskName)
+	ps := fmt.Sprintf(`if (Get-ScheduledTask -TaskName '%s' -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName '%s' -Confirm:$false -ErrorAction SilentlyContinue }; exit 0`, config.TaskName, config.TaskName)
 	_, err := runHiddenPowerShell(ps)
 	return err
 }
