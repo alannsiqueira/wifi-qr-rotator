@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -138,8 +139,49 @@ func fetchExpectedSHA256(client *http.Client, checksumsURL string) (string, erro
 	return strings.ToLower(m[1]), nil
 }
 
+// CleanupOldBinaries remove sobras .old* e .new* desbloqueadas na pasta do executavel
+// (usa os.ReadDir em vez de filepath.Glob para ser imune a acentos e colchetes no caminho).
+func CleanupOldBinaries(exePath string) {
+	if exePath == "" {
+		return
+	}
+	dir := filepath.Dir(exePath)
+	base := filepath.Base(exePath)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if strings.HasPrefix(name, base+".old") || strings.HasPrefix(name, base+".new") {
+			_ = os.Remove(filepath.Join(dir, name))
+		}
+	}
+}
+
+// swapExecutable realiza hot-swap seguro no Windows usando nome .old unico com timestamp/PID,
+// evitando erro "Acesso negado" caso um .old anterior ainda esteja bloqueado por outro processo.
+func swapExecutable(exePath, newPath string) error {
+	oldPath := fmt.Sprintf("%s.old.%d.%d", exePath, time.Now().UnixNano(), os.Getpid())
+	if err := os.Rename(exePath, oldPath); err != nil {
+		_ = os.Remove(newPath)
+		return fmt.Errorf("nao foi possivel renomear executavel atual: %w", err)
+	}
+	if err := os.Rename(newPath, exePath); err != nil {
+		// Rollback seguro
+		_ = os.Rename(oldPath, exePath)
+		return fmt.Errorf("nao foi possivel instalar nova versao: %w", err)
+	}
+	return nil
+}
+
 // Apply baixa o novo executavel, valida SHA-256 e faz troca segura (hot-swap) no Windows.
 func Apply(exePath, currentVersion string) (*ReleaseInfo, error) {
+	CleanupOldBinaries(exePath)
+
 	info, err := Check(currentVersion)
 	if err != nil {
 		return nil, err
@@ -166,10 +208,7 @@ func Apply(exePath, currentVersion string) (*ReleaseInfo, error) {
 		return nil, fmt.Errorf("download retornou HTTP %d", resp.StatusCode)
 	}
 
-	newPath := exePath + ".new"
-	oldPath := exePath + ".old"
-	_ = os.Remove(newPath)
-
+	newPath := fmt.Sprintf("%s.new.%d.%d", exePath, time.Now().UnixNano(), os.Getpid())
 	f, err := os.Create(newPath)
 	if err != nil {
 		return nil, fmt.Errorf("nao foi possivel criar arquivo temporario %s: %w", newPath, err)
@@ -192,16 +231,8 @@ func Apply(exePath, currentVersion string) (*ReleaseInfo, error) {
 		return nil, fmt.Errorf("SHA-256 divergente (esperado=%s, obtido=%s)", expectedHash, actualHash)
 	}
 
-	// Hot-swap seguro no Windows: renomeia o .exe em execucao para .old e move o novo para o lugar
-	_ = os.Remove(oldPath)
-	if err := os.Rename(exePath, oldPath); err != nil {
-		_ = os.Remove(newPath)
-		return nil, fmt.Errorf("nao foi possivel renomear executavel atual: %w", err)
-	}
-	if err := os.Rename(newPath, exePath); err != nil {
-		// Rollback
-		_ = os.Rename(oldPath, exePath)
-		return nil, fmt.Errorf("nao foi possivel instalar nova versao: %w", err)
+	if err := swapExecutable(exePath, newPath); err != nil {
+		return nil, err
 	}
 
 	return info, nil

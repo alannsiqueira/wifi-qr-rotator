@@ -69,9 +69,9 @@ func tryBackgroundAutoUpdate(exePath string) {
 
 func main() {
 	exePath, _ := os.Executable()
-	// Limpa binario .old de atualizacoes anteriores (se houver)
+	// Limpa binarios .old* e .new* de atualizacoes anteriores (se houver)
 	if exePath != "" {
-		_ = os.Remove(exePath + ".old")
+		updater.CleanupOldBinaries(exePath)
 	}
 
 	if len(os.Args) < 2 {
