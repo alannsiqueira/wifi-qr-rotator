@@ -1,4 +1,4 @@
-﻿# Desinstalador completo — Wi-Fi QR Rotator
+# Desinstalador completo - Wi-Fi QR Rotator
 # Uso: irm https://raw.githubusercontent.com/alannsiqueira/wifi-qr-rotator/main/uninstall.ps1 | iex
 
 $ErrorActionPreference = "Continue"
