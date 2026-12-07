@@ -416,8 +416,10 @@
 
     <div>
       <div class="panel">
-        <h2>4. Papel de Parede Dinâmico (QR Code Offline)</h2>
+        <h2>4. Exibição do QR Code (Papel de Parede e/ou Widget)</h2>
         <label class="check"><input type="checkbox" id="wOn" checked /> Atualizar papel de parede com QR Code automaticamente</label>
+        <label class="check"><input type="checkbox" id="appQrWidget" checked /> Ativar Widget QR Code flutuante (2 cliques no ícone da bandeja exibe o QR sobre o PDV e oculta ao voltar às vendas)</label>
+        <div class="hint" style="margin:-4px 0 10px">Você pode usar só o Papel de Parede, só o Widget QR Code ou os dois juntos.</div>
         <div class="field">
           <label>Arquivo base de logo/fundo (nunca é alterado)</label>
           <div class="input-browse">
@@ -717,7 +719,8 @@ function collectPayload() {
   return {
     auto_update: document.getElementById('appAutoUpd').checked,
     tray: {
-      start_with_windows: document.getElementById('appTrayStart').checked
+      start_with_windows: document.getElementById('appTrayStart').checked,
+      qr_widget_enabled: document.getElementById('appQrWidget').checked
     },
     router: {
       model: document.getElementById('rModel').value || 'zte_f6201b',
@@ -839,6 +842,7 @@ async function loadConfig() {
     document.getElementById('scTimes').value = (c.schedule.times || ['09:00','15:00']).join(', ');
     document.getElementById('scRetry').checked = !!c.schedule.auto_retry;
     document.getElementById('appTrayStart').checked = !(c.tray && c.tray.start_with_windows === false);
+    document.getElementById('appQrWidget').checked = !(c.tray && c.tray.qr_widget_enabled === false);
     document.getElementById('appAutoUpd').checked = (c.auto_update !== false);
     selectedDays = new Set(c.schedule.days && c.schedule.days.length ? c.schedule.days : ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']);
     renderDays();

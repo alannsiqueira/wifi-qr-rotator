@@ -89,11 +89,12 @@ const (
 	trayMutexName = "Local\\WifiQrRotatorTrayMutex"
 	trayClassName = "WifiQrRotatorTrayClass"
 
-	cmdCopyPass = 1001
-	cmdRotate   = 1002
-	cmdPlaque   = 1003
-	cmdSetup    = 1004
-	cmdExit     = 1005
+	cmdShowWidget = 1000
+	cmdCopyPass   = 1001
+	cmdRotate     = 1002
+	cmdPlaque     = 1003
+	cmdSetup      = 1004
+	cmdExit       = 1005
 )
 
 // OpenSetupFunc sobe (sob demanda) o servidor do painel web e devolve (url, closeFn, err).
@@ -152,6 +153,8 @@ var (
 	trayExePath      string
 	trayHwnd         uintptr
 	trayIcon         uintptr
+	trayIconLg       uintptr
+	trayHInst        uintptr
 	wmTaskbarCreated uintptr
 
 	setupMu      sync.Mutex
@@ -215,7 +218,7 @@ func addTrayIcon(hwnd, hIcon uintptr) bool {
 	nid.UFlags = nifMessage | nifIcon | nifTip
 	nid.UCallbackMessage = wmTrayIcon
 	nid.HIcon = hIcon
-	copyUTF16Fixed(nid.SzTip[:], "Wi-Fi QR Rotator — Clique direito para opções")
+	copyUTF16Fixed(nid.SzTip[:], "Wi-Fi QR Rotator — 2 cliques: QR Code | Direito: menu")
 	ret, _, _ := procShellNotifyIconW.Call(nimAdd, uintptr(unsafe.Pointer(&nid)))
 	return ret != 0
 }
@@ -256,8 +259,12 @@ func showContextMenu(hwnd uintptr) {
 	defer procDestroyMenu.Call(hMenu)
 
 	passLabel := "Copiar senha atual"
-	if cfg, err := config.Load(); err == nil && cfg.State.LastPassword != "" {
-		passLabel = fmt.Sprintf("Copiar senha atual (%s)", cfg.State.LastPassword)
+	widgetEnabled := true
+	if cfg, err := config.Load(); err == nil {
+		if cfg.State.LastPassword != "" {
+			passLabel = fmt.Sprintf("Copiar senha atual (%s)", cfg.State.LastPassword)
+		}
+		widgetEnabled = cfg.Tray.QRWidgetEnabled
 	}
 
 	appendItem := func(flags uint32, id uintptr, text string) {
@@ -269,6 +276,10 @@ func showContextMenu(hwnd uintptr) {
 		procAppendMenuW.Call(hMenu, uintptr(flags), id, uintptr(unsafe.Pointer(p)))
 	}
 
+	if widgetEnabled {
+		appendItem(mfString, cmdShowWidget, "Mostrar QR Code (Widget)")
+		appendItem(mfSeparator, 0, "")
+	}
 	appendItem(mfString, cmdCopyPass, passLabel)
 	appendItem(mfString, cmdRotate, "Trocar senha agora")
 	appendItem(mfString, cmdPlaque, "Gerar Placa A4 (PDF)")
@@ -325,6 +336,11 @@ func openSetupPanel() {
 
 func handleCommand(cmdID uintptr) {
 	switch cmdID {
+	case cmdShowWidget:
+		trayMu.Lock()
+		hInst, icLg, icSm := trayHInst, trayIconLg, trayIcon
+		trayMu.Unlock()
+		showQRWidget(hInst, icLg, icSm)
 	case cmdCopyPass:
 		cfg, err := config.Load()
 		if err != nil || cfg.State.LastPassword == "" {
@@ -397,13 +413,21 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 		case wmRButtonUp:
 			showContextMenu(hwnd)
 		case wmLButtonDbl:
-			handleCommand(cmdSetup)
+			if cfg, err := config.Load(); err != nil || cfg.Tray.QRWidgetEnabled {
+				trayMu.Lock()
+				hInst, icLg, icSm := trayHInst, trayIconLg, trayIcon
+				trayMu.Unlock()
+				toggleQRWidget(hInst, icLg, icSm)
+			} else {
+				handleCommand(cmdSetup)
+			}
 		}
 		return 0
 	case wmCommand:
 		handleCommand(wParam & 0xFFFF)
 		return 0
 	case wmDestroy:
+		destroyQRWidget()
 		deleteTrayIcon(hwnd)
 		procPostQuitMessage.Call(0)
 		return 0
@@ -543,8 +567,11 @@ func Run(exePath string, openSetupFn OpenSetupFunc) error {
 	}
 
 	trayMu.Lock()
+	trayHInst = hInst
 	trayIcon = hIconSm
+	trayIconLg = hIconLg
 	trayMu.Unlock()
+	defer destroyQRWidget()
 
 	hwnd, className, err := createTrayWindow(trayClassName, hInst, hIconLg, hIconSm)
 	if err != nil {

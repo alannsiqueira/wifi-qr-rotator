@@ -64,6 +64,7 @@ type State struct {
 
 type TrayConfig struct {
 	StartWithWindows bool `json:"start_with_windows"`
+	QRWidgetEnabled  bool `json:"qr_widget_enabled"`
 }
 
 type AppConfig struct {
@@ -122,6 +123,7 @@ func DefaultConfig() *AppConfig {
 		AutoUpdate: true,
 		Tray: TrayConfig{
 			StartWithWindows: true,
+			QRWidgetEnabled:  true,
 		},
 		Router: RouterConfig{
 			Model:              "zte_f6201b",
