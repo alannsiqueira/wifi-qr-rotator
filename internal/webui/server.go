@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -52,6 +53,57 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func wallpaperVisualChanged(a, b config.WallpaperConfig) bool {
+	return a.Enabled != b.Enabled ||
+		a.BaseLogoPath != b.BaseLogoPath ||
+		a.TargetMonitorID != b.TargetMonitorID ||
+		a.CardTitle != b.CardTitle ||
+		a.CardSubtitle != b.CardSubtitle ||
+		a.Position != b.Position ||
+		a.ShowPassword != b.ShowPassword ||
+		a.AccentHex != b.AccentHex
+}
+
+func applyWallpaperNow(cfg *config.AppConfig) (string, error) {
+	if !cfg.Wallpaper.Enabled {
+		return "", fmt.Errorf("o papel de parede dinâmico está desativado na configuração")
+	}
+	if strings.TrimSpace(cfg.Router.SSID) == "" {
+		return "", fmt.Errorf("informe o nome da rede Wi-Fi (SSID) antes de aplicar o papel de parede")
+	}
+	if strings.TrimSpace(cfg.State.LastPassword) == "" {
+		return "", fmt.Errorf("nenhuma senha Wi-Fi foi gerada ainda — clique em 'Trocar Senha Agora' primeiro")
+	}
+	dataDir, err := config.DataDir()
+	if err != nil {
+		return "", err
+	}
+	outFile := filepath.Join(dataDir, fmt.Sprintf("wallpaper_wifi_%s_%s.jpg", cfg.State.LastPassword, time.Now().Format("20060102_150405")))
+	mw, mh := wallpaper.ResolutionForMonitor(cfg.Wallpaper.TargetMonitorID)
+	if err := wallpaper.RenderToFile(wallpaper.RenderOptions{
+		BaseLogoPath: cfg.Wallpaper.BaseLogoPath,
+		SSID:         cfg.Router.SSID,
+		Password:     cfg.State.LastPassword,
+		CardTitle:    cfg.Wallpaper.CardTitle,
+		CardSubtitle: cfg.Wallpaper.CardSubtitle,
+		Position:     cfg.Wallpaper.Position,
+		ShowPassword: cfg.Wallpaper.ShowPassword,
+		AccentHex:    cfg.Wallpaper.AccentHex,
+		Width:        mw,
+		Height:       mh,
+	}, outFile); err != nil {
+		return "", fmt.Errorf("falha ao renderizar papel de parede: %w", err)
+	}
+	if err := wallpaper.ApplyWallpaperToMonitor(cfg.Wallpaper.TargetMonitorID, outFile); err != nil {
+		return "", fmt.Errorf("falha ao aplicar papel de parede no Windows: %w", err)
+	}
+	wallpaper.CleanupOldWallpapers(dataDir, outFile)
+	cfg.Wallpaper.CurrentFile = outFile
+	_ = config.Save(cfg)
+	rotator.AppendLog("WALLPAPER OK (painel): Reaplicado '%s' (%dx%d) sem alterar a senha do Wi-Fi.", outFile, mw, mh)
+	return outFile, nil
 }
 
 // NewHandler cria o roteador HTTP do painel web (também utilizado nos testes automatizados).
@@ -364,6 +416,9 @@ func NewHandler(version string, exePath string, uninstallFn func() error) http.H
 			return
 		}
 
+		prevWp := cfg.Wallpaper
+		prevSSID := cfg.Router.SSID
+
 		cfg.AutoUpdate = req.AutoUpdate
 		cfg.Tray = req.Tray
 		if req.Router.Model != "" {
@@ -419,7 +474,55 @@ func NewHandler(version string, exePath string, uninstallFn func() error) http.H
 			return
 		}
 		_ = scheduler.SyncTrayStartup(exePath, cfg.Tray.StartWithWindows)
-		writeJSON(w, 200, map[string]string{"message": "Configuração salva com DPAPI, bandeja e tarefa do Windows atualizadas com sucesso!"})
+
+		// Reaplica papel de parede imediatamente (sem trocar senha no roteador) se algum ajuste visual mudou
+		wpApplied := false
+		wpWarn := ""
+		wpChanged := wallpaperVisualChanged(prevWp, cfg.Wallpaper) || prevSSID != cfg.Router.SSID
+		if cfg.Wallpaper.Enabled && strings.TrimSpace(cfg.Router.SSID) != "" && strings.TrimSpace(cfg.State.LastPassword) != "" && (wpChanged || cfg.Wallpaper.CurrentFile == "") {
+			if _, err := applyWallpaperNow(cfg); err != nil {
+				wpWarn = err.Error()
+			} else {
+				wpApplied = true
+			}
+		}
+
+		msg := "Configuração salva com DPAPI e tarefa do Windows atualizada! "
+		switch {
+		case wpApplied:
+			msg += "O papel de parede já foi reaplicado na tela com a senha atual (nenhum cliente foi desconectado). Para girar a senha no roteador agora, clique em 'Trocar Senha Agora'."
+		case wpWarn != "":
+			msg += "Aviso ao reaplicar papel de parede: " + wpWarn
+		case strings.TrimSpace(cfg.State.LastPassword) == "":
+			msg += "Clique em 'Trocar Senha Agora' para gerar a primeira senha e aplicar o papel de parede."
+		default:
+			msg += "As alterações de roteador/horários entram em vigor na próxima troca agendada — ou clique em 'Trocar Senha Agora' para aplicar imediatamente."
+		}
+		writeJSON(w, 200, map[string]any{
+			"message":           msg,
+			"wallpaper_applied": wpApplied,
+		})
+	})
+
+	mux.HandleFunc("/api/apply-wallpaper", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, 405, map[string]string{"error": "method not allowed"})
+			return
+		}
+		cfg, err := config.Load()
+		if err != nil {
+			writeJSON(w, 500, map[string]string{"error": err.Error()})
+			return
+		}
+		outFile, err := applyWallpaperNow(cfg)
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, 200, map[string]string{
+			"message":        "Papel de parede atualizado na tela com a senha atual (sem desconectar clientes)!",
+			"wallpaper_file": outFile,
+		})
 	})
 
 	mux.HandleFunc("/api/run-now", func(w http.ResponseWriter, r *http.Request) {

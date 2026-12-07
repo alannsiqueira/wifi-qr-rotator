@@ -25,6 +25,10 @@
   h1 { margin: 0; font-size: 22px; display: flex; align-items: center; gap: 10px; }
   .brand-svg { width: 32px; height: 32px; flex-shrink: 0; border-radius: 8px; box-shadow: 0 2px 10px rgba(16,185,129,.28); }
   .badge { background: var(--accent-dark); color: var(--accent); font-size: 12px; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+  .badge-saved { display: none; align-items: center; gap: 4px; background: #123322; border: 1px solid var(--ok); color: #8ff5bc; font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; margin-left: 6px; vertical-align: middle; }
+  .badge-saved.show { display: inline-flex; }
+  .badge-dirty { display: none; align-items: center; gap: 5px; background: #3d2c0b; border: 1px solid #f59e0b; color: #fde68a; font-size: 11.5px; padding: 4px 10px; border-radius: 999px; font-weight: 600; }
+  .badge-dirty.show { display: inline-flex; }
   .status-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
   .stat { background: var(--card); border: 1px solid var(--card-border); border-radius: 12px; padding: 12px 14px; position: relative; transition: border-color .2s; }
   .stat.clickable { cursor: pointer; }
@@ -247,7 +251,8 @@
       </svg>
       Wi-Fi QR Rotator <span class="badge" id="verBadge">v2.1</span>
     </h1>
-    <div class="btns" style="margin:0">
+    <div class="btns" style="margin:0;align-items:center">
+      <span id="dirtyBadge" class="badge-dirty">● Alterações não salvas</span>
       <button class="btn-sec" id="btnCheckUpd" onclick="checkUpdate(true)">Verificar Atualizações</button>
       <button class="btn-sec" id="btnRunNow" onclick="runNow()">Trocar Senha Agora</button>
       <button class="btn-primary" id="btnSave" onclick="saveConfig()">Salvar e Ativar</button>
@@ -299,7 +304,7 @@
             <div class="field"><label>Usuário</label><input type="text" id="rUser" placeholder="user" /></div>
           </div>
           <div class="field">
-            <label>Senha do Roteador <span class="hint" id="rPassHint"></span></label>
+            <label>Senha do Roteador <span id="rPassSavedBadge" class="badge-saved">✓ Salva com segurança (DPAPI)</span> <span class="hint" id="rPassHint"></span></label>
             <input type="password" id="rPass" placeholder="Digite para definir ou alterar (salva com DPAPI)" />
           </div>
           <div class="btns">
@@ -444,6 +449,7 @@
 
         <div class="btns" style="margin-bottom:10px">
           <button class="btn-sec" id="btnRefreshPrev" onclick="refreshPreview()">Atualizar Pré-visualização</button>
+          <button class="btn-sec" id="btnApplyWp" onclick="applyWallpaperOnly()">Aplicar Fundo Agora</button>
           <button class="btn-sec" id="btnPlaquePdf" onclick="openPlaquePDF()">Gerar Placa A4 (PDF)</button>
         </div>
         <div class="preview-box loading" id="previewBox">
@@ -483,6 +489,7 @@ let selectedDays = new Set(['Monday','Tuesday','Wednesday','Thursday','Friday','
 let discoveredSSIDs = [];
 let availableDrivers = [];
 let isFirstLoad = true;
+let isDirty = false;
 let actionTimer = null;
 let actionStepTimer = null;
 let lastActionPassword = '';
@@ -669,6 +676,12 @@ function hideInitialLoader() {
   }
 }
 
+function markDirty(dirty) {
+  isDirty = !!dirty;
+  const b = document.getElementById('dirtyBadge');
+  if (b) b.classList.toggle('show', isDirty);
+}
+
 function renderDays() {
   const wrap = document.getElementById('daysWrap');
   wrap.innerHTML = '';
@@ -678,6 +691,7 @@ function renderDays() {
     el.textContent = d.l;
     el.onclick = () => {
       if (selectedDays.has(d.k)) selectedDays.delete(d.k); else selectedDays.add(d.k);
+      markDirty(true);
       renderDays();
     };
     wrap.appendChild(el);
@@ -788,7 +802,17 @@ async function loadConfig() {
 
     document.getElementById('rIp').value = c.router.ip || '192.168.1.1';
     document.getElementById('rUser').value = c.router.username || 'user';
-    document.getElementById('rPassHint').textContent = d.has_router_password ? '(salva com criptografia DPAPI — deixe em branco para manter)' : '(obrigatória)';
+    const passSavedBadge = document.getElementById('rPassSavedBadge');
+    const passInput = document.getElementById('rPass');
+    if (d.has_router_password) {
+      if (passSavedBadge) passSavedBadge.classList.add('show');
+      document.getElementById('rPassHint').textContent = '';
+      passInput.placeholder = '•••••••• (salva — deixe em branco para manter)';
+    } else {
+      if (passSavedBadge) passSavedBadge.classList.remove('show');
+      document.getElementById('rPassHint').textContent = '(obrigatória na 1ª configuração)';
+      passInput.placeholder = 'Digite a senha do roteador (salva com DPAPI)';
+    }
     document.getElementById('rSsid').value = c.router.ssid || '';
     document.getElementById('rInstId').value = c.router.inst_id || '';
     document.getElementById('rPrefix').value = c.router.password_prefix || 'cia';
@@ -818,6 +842,7 @@ async function loadConfig() {
     document.getElementById('appAutoUpd').checked = (c.auto_update !== false);
     selectedDays = new Set(c.schedule.days && c.schedule.days.length ? c.schedule.days : ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']);
     renderDays();
+    markDirty(false);
     refreshPreview();
     loadLogs(false);
     checkUpdate(false);
@@ -1074,8 +1099,9 @@ async function browseImage() {
     const d = await r.json();
     if (r.ok && d.path) {
       document.getElementById('wBase').value = d.path;
+      markDirty(true);
       refreshPreview();
-      showToast('ok', 'Imagem selecionada', d.path, 3000);
+      showToast('ok', 'Imagem selecionada', d.path + ' — clique em Salvar e Ativar ou Aplicar Fundo Agora.', 3800);
     }
   } finally {
     setBtnLoading('btnBrowseImg', false);
@@ -1090,6 +1116,7 @@ async function browseSpreadsheet() {
     const d = await r.json();
     if (r.ok && d.path) {
       document.getElementById('sCsvPath').value = d.path;
+      markDirty(true);
       showToast('ok', 'Planilha selecionada', d.path, 3000);
     }
   } finally {
@@ -1145,8 +1172,8 @@ async function refreshPreview() {
   img.src = '/api/preview.png?' + q.toString();
 }
 
-async function saveConfig() {
-  setBtnLoading('btnSave', true, 'Salvando...');
+async function saveConfig(silent = false) {
+  if (!silent) setBtnLoading('btnSave', true, 'Salvando e aplicando...');
   try {
     const resp = await fetch('/api/save', {
       method: 'POST', headers: {'Content-Type':'application/json'},
@@ -1156,18 +1183,47 @@ async function saveConfig() {
     if (!resp.ok) {
       showMsg('globalMsg', false, d.error || 'Erro ao salvar');
       showToast('err', 'Erro ao salvar', d.error || 'Verifique os campos preenchidos.');
-      return;
+      return false;
     }
-    const msg = d.message || 'Configuração salva e agendamento atualizado!';
-    showMsg('globalMsg', true, msg);
-    showToast('ok', 'Configuração salva!', msg);
+    markDirty(false);
     document.getElementById('rPass').value = '';
-    loadConfig();
+    if (!silent) {
+      const msg = d.message || 'Configuração salva e agendamento atualizado!';
+      showMsg('globalMsg', true, msg);
+      showToast('ok', d.wallpaper_applied ? 'Salvo e fundo atualizado!' : 'Configuração salva!', msg, 5500);
+      loadConfig();
+    }
+    return true;
   } catch (e) {
     showMsg('globalMsg', false, String(e));
     showToast('err', 'Erro ao salvar', String(e));
+    return false;
   } finally {
-    setBtnLoading('btnSave', false);
+    if (!silent) setBtnLoading('btnSave', false);
+  }
+}
+
+async function applyWallpaperOnly() {
+  setBtnLoading('btnApplyWp', true, 'Aplicando fundo...');
+  try {
+    if (isDirty) {
+      const saved = await saveConfig(true);
+      if (!saved) return;
+    }
+    const resp = await fetch('/api/apply-wallpaper', { method: 'POST' });
+    const d = await resp.json();
+    if (!resp.ok) {
+      showMsg('globalMsg', false, d.error || 'Erro ao aplicar papel de parede');
+      showToast('err', 'Não foi possível aplicar o fundo', d.error || '');
+      return;
+    }
+    showMsg('globalMsg', true, d.message);
+    showToast('ok', 'Papel de parede atualizado!', 'Aplicado na tela com a senha atual (sem desconectar clientes).', 4500);
+    loadConfig();
+  } catch (e) {
+    showToast('err', 'Erro ao aplicar papel de parede', String(e));
+  } finally {
+    setBtnLoading('btnApplyWp', false);
   }
 }
 
@@ -1180,6 +1236,14 @@ async function runNow() {
   if (!confirm(promptMsg)) return;
 
   setBtnLoading('btnRunNow', true, 'Trocando senha...');
+  // Se o usuario alterou campos ou digitou a senha sem clicar em "Salvar e Ativar", salva automaticamente antes!
+  if (isDirty || document.getElementById('rPass').value !== '') {
+    const saved = await saveConfig(true);
+    if (!saved) {
+      setBtnLoading('btnRunNow', false);
+      return;
+    }
+  }
   openActionOverlay(
     isManual ? 'Atualizando QR Code Wi-Fi' : 'Trocando Senha Wi-Fi Agora',
     isManual
@@ -1300,6 +1364,11 @@ async function uninstallApp() {
     setBtnLoading('btnUninstall', false);
   }
 }
+
+document.querySelectorAll('.wrap input:not([type=file]), .wrap select').forEach(el => {
+  el.addEventListener('input', () => markDirty(true));
+  el.addEventListener('change', () => markDirty(true));
+});
 
 loadConfig();
 </script>

@@ -28,7 +28,7 @@ func TestWebUIGetIndexHasCustomFavicon(t *testing.T) {
 	if !strings.Contains(body, `rel="icon"`) || !strings.Contains(body, "data:image/svg+xml") {
 		t.Error("HTML do painel não contém o favicon SVG embutido")
 	}
-	for _, marker := range []string{`id="initialLoader"`, `id="actionOverlay"`, `id="toastStack"`, `id="previewLoader"`, `openActionOverlay`, `setBtnLoading`} {
+	for _, marker := range []string{`id="initialLoader"`, `id="actionOverlay"`, `id="toastStack"`, `id="previewLoader"`, `id="rPassSavedBadge"`, `id="dirtyBadge"`, `applyWallpaperOnly`, `openActionOverlay`, `setBtnLoading`} {
 		if !strings.Contains(body, marker) {
 			t.Errorf("HTML do painel não contém elemento/função de loading esperado: %s", marker)
 		}
@@ -164,6 +164,8 @@ func TestWebUIMethodEnforcementAndBadJSON(t *testing.T) {
 		{http.MethodPost, "/api/profile/import", "{invalido", http.StatusBadRequest},
 		{http.MethodGet, "/api/uninstall", "", http.StatusMethodNotAllowed},
 		{http.MethodGet, "/api/autodetect", "", http.StatusMethodNotAllowed},
+		{http.MethodGet, "/api/apply-wallpaper", "", http.StatusMethodNotAllowed},
+		{http.MethodPost, "/api/apply-wallpaper", "", http.StatusBadRequest},
 	}
 
 	for _, tc := range cases {
@@ -191,5 +193,39 @@ func TestWebUIStartBackgroundLifecycle(t *testing.T) {
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("status=%d, esperado 200", resp.StatusCode)
+	}
+}
+
+func TestWebUISavePreservesDPAPIPasswordWhenBlank(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	cfg := config.DefaultConfig()
+	cfg.Router.IP = "192.168.1.1"
+	cfg.Router.SSID = "LojaTeste"
+	if err := cfg.SetRouterPassword("SenhaIntacta!99"); err != nil {
+		t.Fatalf("SetRouterPassword falhou: %v", err)
+	}
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("Save inicial falhou: %v", err)
+	}
+
+	h := NewHandler("v2.1.4-test", "", func() error { return nil })
+	payload := `{"auto_update":true,"tray":{"start_with_windows":false},"router":{"model":"zte_f6201b","ip":"192.168.1.1","username":"user","password_plain":"","ssid":"LojaTeste","password_prefix":"cia","password_digit_count":5,"max_users":32,"isolate_clients":true},"wallpaper":{"enabled":true,"card_title":"Novo Titulo","card_subtitle":"Sub","position":"bottom-right","show_password":true,"accent_hex":"#A6CE39"},"storage":{"local_csv_enabled":false},"schedule":{"enabled":false}}`
+	req := httptest.NewRequest(http.MethodPost, "/api/save", strings.NewReader(payload))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/save status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	reloaded, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load pos-save falhou: %v", err)
+	}
+	if reloaded.Wallpaper.CardTitle != "Novo Titulo" {
+		t.Errorf("CardTitle=%q, esperado Novo Titulo", reloaded.Wallpaper.CardTitle)
+	}
+	gotPass, err := reloaded.GetRouterPassword()
+	if err != nil || gotPass != "SenhaIntacta!99" {
+		t.Errorf("senha DPAPI nao foi preservada ao salvar com campo em branco: got=%q err=%v", gotPass, err)
 	}
 }
