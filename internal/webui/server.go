@@ -106,6 +106,32 @@ func applyWallpaperNow(cfg *config.AppConfig) (string, error) {
 	return outFile, nil
 }
 
+func restoreOriginalWallpaper(cfg *config.AppConfig) (bool, error) {
+	dataDir, _ := config.DataDir()
+	restore := strings.TrimSpace(cfg.Wallpaper.OriginalWallpaper)
+	if restore == "" {
+		restore = strings.TrimSpace(cfg.Wallpaper.BaseLogoPath)
+	}
+	restored := false
+	if restore != "" {
+		if _, err := os.Stat(restore); err == nil {
+			if err := wallpaper.ApplyWallpaper(restore); err != nil {
+				return false, err
+			}
+			restored = true
+		}
+	}
+	if dataDir != "" {
+		wallpaper.CleanupOldWallpapers(dataDir, "")
+	}
+	cfg.Wallpaper.CurrentFile = ""
+	_ = config.Save(cfg)
+	if restored {
+		rotator.AppendLog("WALLPAPER RESTAURADO: Papel de parede dinâmico desativado; fundo original restaurado para '%s'.", restore)
+	}
+	return restored, nil
+}
+
 // NewHandler cria o roteador HTTP do painel web (também utilizado nos testes automatizados).
 func NewHandler(version string, exePath string, uninstallFn func() error) http.Handler {
 	mux := http.NewServeMux()
@@ -475,11 +501,19 @@ func NewHandler(version string, exePath string, uninstallFn func() error) http.H
 		}
 		_ = scheduler.SyncTrayStartup(exePath, cfg.Tray.StartWithWindows)
 
-		// Reaplica papel de parede imediatamente (sem trocar senha no roteador) se algum ajuste visual mudou
+		// Reaplica papel de parede imediatamente OU restaura o original se mudou para "Só Widget QR"
 		wpApplied := false
+		wpRestored := false
 		wpWarn := ""
 		wpChanged := wallpaperVisualChanged(prevWp, cfg.Wallpaper) || prevSSID != cfg.Router.SSID
-		if cfg.Wallpaper.Enabled && strings.TrimSpace(cfg.Router.SSID) != "" && strings.TrimSpace(cfg.State.LastPassword) != "" && (wpChanged || cfg.Wallpaper.CurrentFile == "") {
+		if !cfg.Wallpaper.Enabled && (prevWp.Enabled || cfg.Wallpaper.CurrentFile != "") {
+			ok, err := restoreOriginalWallpaper(cfg)
+			if err != nil {
+				wpWarn = err.Error()
+			} else {
+				wpRestored = ok || cfg.Wallpaper.CurrentFile == ""
+			}
+		} else if cfg.Wallpaper.Enabled && strings.TrimSpace(cfg.Router.SSID) != "" && strings.TrimSpace(cfg.State.LastPassword) != "" && (wpChanged || cfg.Wallpaper.CurrentFile == "") {
 			if _, err := applyWallpaperNow(cfg); err != nil {
 				wpWarn = err.Error()
 			} else {
@@ -489,18 +523,21 @@ func NewHandler(version string, exePath string, uninstallFn func() error) http.H
 
 		msg := "Configuração salva com DPAPI e tarefa do Windows atualizada! "
 		switch {
+		case wpRestored:
+			msg += "Papel de parede original restaurado na Área de Trabalho — agora o QR Code aparece somente no Widget (2 cliques no ícone verde da bandeja)."
 		case wpApplied:
 			msg += "O papel de parede já foi reaplicado na tela com a senha atual (nenhum cliente foi desconectado). Para girar a senha no roteador agora, clique em 'Trocar Senha Agora'."
 		case wpWarn != "":
-			msg += "Aviso ao reaplicar papel de parede: " + wpWarn
+			msg += "Aviso ao ajustar papel de parede: " + wpWarn
 		case strings.TrimSpace(cfg.State.LastPassword) == "":
-			msg += "Clique em 'Trocar Senha Agora' para gerar a primeira senha e aplicar o papel de parede."
+			msg += "Clique em 'Trocar Senha Agora' para gerar a primeira senha."
 		default:
 			msg += "As alterações de roteador/horários entram em vigor na próxima troca agendada — ou clique em 'Trocar Senha Agora' para aplicar imediatamente."
 		}
 		writeJSON(w, 200, map[string]any{
-			"message":           msg,
-			"wallpaper_applied": wpApplied,
+			"message":            msg,
+			"wallpaper_applied":  wpApplied,
+			"wallpaper_restored": wpRestored,
 		})
 	})
 

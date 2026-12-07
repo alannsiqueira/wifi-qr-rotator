@@ -28,7 +28,7 @@ func TestWebUIGetIndexHasCustomFavicon(t *testing.T) {
 	if !strings.Contains(body, `rel="icon"`) || !strings.Contains(body, "data:image/svg+xml") {
 		t.Error("HTML do painel não contém o favicon SVG embutido")
 	}
-	for _, marker := range []string{`id="initialLoader"`, `id="actionOverlay"`, `id="toastStack"`, `id="previewLoader"`, `id="rPassSavedBadge"`, `id="dirtyBadge"`, `id="appQrWidget"`, `applyWallpaperOnly`, `openActionOverlay`, `setBtnLoading`} {
+	for _, marker := range []string{`id="initialLoader"`, `id="actionOverlay"`, `id="toastStack"`, `id="previewLoader"`, `id="rPassSavedBadge"`, `id="dirtyBadge"`, `id="displayModePills"`, `setDisplayMode`, `applyWallpaperOnly`, `openActionOverlay`, `setBtnLoading`} {
 		if !strings.Contains(body, marker) {
 			t.Errorf("HTML do painel não contém elemento/função de loading esperado: %s", marker)
 		}
@@ -227,5 +227,45 @@ func TestWebUISavePreservesDPAPIPasswordWhenBlank(t *testing.T) {
 	gotPass, err := reloaded.GetRouterPassword()
 	if err != nil || gotPass != "SenhaIntacta!99" {
 		t.Errorf("senha DPAPI nao foi preservada ao salvar com campo em branco: got=%q err=%v", gotPass, err)
+	}
+}
+
+func TestWebUISaveRestoresWallpaperOnWidgetOnlyMode(t *testing.T) {
+	t.Setenv("LOCALAPPDATA", t.TempDir())
+	cfg := config.DefaultConfig()
+	cfg.Router.SSID = "LojaTeste"
+	cfg.Wallpaper.Enabled = true
+	cfg.Wallpaper.CurrentFile = `C:\temp\wallpaper_wifi_old.jpg`
+	cfg.Wallpaper.OriginalWallpaper = ""
+	cfg.Wallpaper.BaseLogoPath = ""
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("Save inicial falhou: %v", err)
+	}
+
+	h := NewHandler("v2.2.2-test", "", func() error { return nil })
+	payload := `{"auto_update":true,"tray":{"start_with_windows":false,"qr_widget_enabled":true},"router":{"model":"zte_f6201b","ip":"192.168.1.1","username":"user","password_plain":"","ssid":"LojaTeste","password_prefix":"cia","password_digit_count":5,"max_users":32,"isolate_clients":true},"wallpaper":{"enabled":false,"card_title":"Wi-Fi Clientes","card_subtitle":"Sub","position":"bottom-right","show_password":true,"accent_hex":"#A6CE39"},"storage":{"local_csv_enabled":false},"schedule":{"enabled":false}}`
+	req := httptest.NewRequest(http.MethodPost, "/api/save", strings.NewReader(payload))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/save status=%d body=%s", rec.Code, rec.Body.String())
+	}
+
+	var resp struct {
+		WallpaperRestored bool   `json:"wallpaper_restored"`
+		Message           string `json:"message"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("JSON invalido: %v", err)
+	}
+	if !resp.WallpaperRestored {
+		t.Errorf("esperado wallpaper_restored=true ao trocar para So Widget QR (resp=%+v)", resp)
+	}
+	reloaded, err := config.Load()
+	if err != nil {
+		t.Fatalf("Load pos-save falhou: %v", err)
+	}
+	if reloaded.Wallpaper.Enabled || !reloaded.Tray.QRWidgetEnabled || reloaded.Wallpaper.CurrentFile != "" {
+		t.Errorf("estado inesperado pos-widget-only: wpEnabled=%v qrWidget=%v curFile=%q", reloaded.Wallpaper.Enabled, reloaded.Tray.QRWidgetEnabled, reloaded.Wallpaper.CurrentFile)
 	}
 }
