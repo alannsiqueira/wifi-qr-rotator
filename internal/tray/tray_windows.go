@@ -521,6 +521,7 @@ func Run(exePath string, openSetupFn OpenSetupFunc) error {
 
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	enableHighDPI()
 
 	setupMu.Lock()
 	setupStarter = openSetupFn

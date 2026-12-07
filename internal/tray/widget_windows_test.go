@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"math"
 	"runtime"
 	"testing"
 	"time"
@@ -22,38 +23,49 @@ func TestWidgetWin32StructSizes(t *testing.T) {
 	if got := unsafe.Sizeof(bitmapInfoHeader{}); got != 40 {
 		t.Errorf("sizeof(bitmapInfoHeader) = %d, esperado 40", got)
 	}
+	if got := unsafe.Sizeof(trackMouseEventStruct{}); got != 24 {
+		t.Errorf("sizeof(trackMouseEventStruct) = %d, esperado 24 (Windows x64)", got)
+	}
 }
 
-func TestRenderWidgetImageAndBGRA(t *testing.T) {
-	img, passRect, err := RenderWidgetImage(WidgetRenderOptions{
-		Title:        "Wi-Fi Clientes",
-		SSID:         "Cia da Saude CLIENTES",
-		Password:     "Cia48291",
-		AccentHex:    "#A6CE39",
-		ShowPassword: true,
-	})
-	if err != nil {
-		t.Fatalf("RenderWidgetImage falhou: %v", err)
-	}
-	if img.Bounds().Dx() != widgetClientWidth || img.Bounds().Dy() != widgetClientHeight {
-		t.Errorf("dimensoes inesperadas: %dx%d", img.Bounds().Dx(), img.Bounds().Dy())
-	}
-	if passRect.Empty() {
-		t.Error("passRect nao deveria estar vazio quando ShowPassword=true e Password preenchida")
-	}
+func TestRenderWidgetImageHighDPIAndBGRA(t *testing.T) {
+	for _, scale := range []float64{1.0, 1.25, 1.5, 2.0} {
+		img, passRect, err := RenderWidgetImage(WidgetRenderOptions{
+			Title:        "Wi-Fi Clientes",
+			SSID:         "Cia da Saude CLIENTES",
+			Password:     "Cia48291",
+			AccentHex:    "#A6CE39",
+			ShowPassword: true,
+			PassHovered:  scale == 1.5,
+			Scale:        scale,
+		})
+		if err != nil {
+			t.Fatalf("RenderWidgetImage(scale=%.2f) falhou: %v", scale, err)
+		}
+		wantW := int(math.Round(float64(widgetLogicalWidth) * scale))
+		wantH := int(math.Round(float64(widgetLogicalHeight) * scale))
+		if img.Bounds().Dx() != wantW || img.Bounds().Dy() != wantH {
+			t.Errorf("scale=%.2f dimensoes=%dx%d, esperado=%dx%d", scale, img.Bounds().Dx(), img.Bounds().Dy(), wantW, wantH)
+		}
+		if passRect.Empty() {
+			t.Errorf("scale=%.2f passRect nao deveria estar vazio", scale)
+		}
 
-	// Verifica que existem pixels pretos do QR Code no centro da imagem
-	darkPixels := 0
-	for y := 90; y < 300; y++ {
-		for x := 60; x < 280; x++ {
-			c := img.RGBAAt(x, y)
-			if c.R < 20 && c.G < 20 && c.B < 20 {
-				darkPixels++
+		// Verifica nitidez do QR Code (pixels escuros reais sem borrão)
+		darkPixels := 0
+		y0, y1 := int(90*scale), int(330*scale)
+		x0, x1 := int(60*scale), int(300*scale)
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				c := img.RGBAAt(x, y)
+				if c.R < 25 && c.G < 30 && c.B < 25 {
+					darkPixels++
+				}
 			}
 		}
-	}
-	if darkPixels < 2000 {
-		t.Errorf("poucos pixels escuros do QR Code detectados: %d", darkPixels)
+		if darkPixels < int(2500*scale*scale) {
+			t.Errorf("scale=%.2f poucos pixels escuros do QR Code: %d", scale, darkPixels)
+		}
 	}
 
 	// Testa modo CopiedFeedback e ShowPassword=false
@@ -61,6 +73,7 @@ func TestRenderWidgetImageAndBGRA(t *testing.T) {
 		SSID:         "ciablumenau",
 		Password:     "Cia99123",
 		ShowPassword: false,
+		Scale:        1.0,
 	})
 	if err != nil {
 		t.Fatalf("RenderWidgetImage(ShowPassword=false) falhou: %v", err)
@@ -101,8 +114,8 @@ func TestQRWidgetWindowMinimizeToTrayOnClose(t *testing.T) {
 		procUnregisterClassW.Call(uintptr(unsafe.Pointer(classPtr)), hInst)
 	}()
 
-	if winW < widgetClientWidth || winH < widgetClientHeight {
-		t.Errorf("tamanho da janela menor que area cliente: %dx%d", winW, winH)
+	if winW < widgetLogicalWidth || winH < widgetLogicalHeight {
+		t.Errorf("tamanho da janela menor que area cliente logica: %dx%d", winW, winH)
 	}
 
 	exStyle, _, _ := procGetWindowLongPtrW.Call(hwnd, gwlExStyle)
