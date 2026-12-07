@@ -34,7 +34,7 @@ func TestRegistryAndManualDriver(t *testing.T) {
 		PasswordPrefix:     "cia",
 		PasswordDigitCount: 5,
 	})
-	if err != nil || !strings.HasPrefix(resAuto.NewPassword, "cia") || len(resAuto.NewPassword) < 8 {
+	if err != nil || !strings.HasPrefix(resAuto.NewPassword, "Cia") || !isStrongWifiPassword(resAuto.NewPassword) {
 		t.Fatalf("unexpected manual auto-generated result: %+v err=%v", resAuto, err)
 	}
 }

@@ -213,10 +213,80 @@ func RandomDigits(n int) (string, error) {
 	return sb.String(), nil
 }
 
+func normalizeStrongPrefix(prefix string) string {
+	p := strings.TrimSpace(prefix)
+	if p == "" {
+		return "Cia"
+	}
+	var hasUpper, hasLower bool
+	for _, r := range p {
+		if r >= 'A' && r <= 'Z' {
+			hasUpper = true
+		} else if r >= 'a' && r <= 'z' {
+			hasLower = true
+		}
+	}
+	switch {
+	case hasUpper && hasLower:
+		return p
+	case !hasUpper && hasLower:
+		// Capitaliza a primeira letra minuscula ASCII (ex: "cia" -> "Cia")
+		b := []byte(p)
+		for i, ch := range b {
+			if ch >= 'a' && ch <= 'z' {
+				b[i] = ch - ('a' - 'A')
+				break
+			}
+		}
+		return string(b)
+	case hasUpper && !hasLower:
+		// Mantem a primeira maiuscula e converte as demais para minuscula (ex: "CIA" -> "Cia")
+		b := []byte(p)
+		firstUpper := true
+		convertedLower := false
+		for i, ch := range b {
+			if ch >= 'A' && ch <= 'Z' {
+				if firstUpper {
+					firstUpper = false
+					continue
+				}
+				b[i] = ch + ('a' - 'A')
+				convertedLower = true
+			}
+		}
+		if !convertedLower {
+			return string(b) + "a"
+		}
+		return string(b)
+	default:
+		// Sem letras (ex: so numeros/simbolos): prefixa com "Wifi"
+		return "Wifi" + p
+	}
+}
+
+func isStrongWifiPassword(pw string) bool {
+	if len(pw) < 8 {
+		return false
+	}
+	var hasUpper, hasLower, hasDigit bool
+	for _, r := range pw {
+		switch {
+		case r >= 'A' && r <= 'Z':
+			hasUpper = true
+		case r >= 'a' && r <= 'z':
+			hasLower = true
+		case r >= '0' && r <= '9':
+			hasDigit = true
+		}
+	}
+	return hasUpper && hasLower && hasDigit
+}
+
 func GenerateEasyPassword(prefix string, digits int, oldPass string) (string, error) {
 	if digits < 4 {
 		digits = 4
 	}
+	safePrefix := normalizeStrongPrefix(prefix)
 	banned := map[string]bool{
 		"00000": true, "11111": true, "22222": true, "33333": true, "44444": true,
 		"55555": true, "66666": true, "77777": true, "88888": true, "99999": true,
@@ -230,7 +300,7 @@ func GenerateEasyPassword(prefix string, digits int, oldPass string) (string, er
 		if strings.HasPrefix(d, "0") || banned[d] {
 			continue
 		}
-		cand := prefix + d
+		cand := safePrefix + d
 		if len(cand) < 8 {
 			// WPA2 exige no minimo 8 caracteres
 			extra, err := RandomDigits(8 - len(cand))
@@ -239,7 +309,7 @@ func GenerateEasyPassword(prefix string, digits int, oldPass string) (string, er
 			}
 			cand += extra
 		}
-		if cand != oldPass {
+		if cand != oldPass && isStrongWifiPassword(cand) {
 			return cand, nil
 		}
 	}
@@ -247,7 +317,15 @@ func GenerateEasyPassword(prefix string, digits int, oldPass string) (string, er
 	if err != nil {
 		return "", err
 	}
-	return prefix + d, nil
+	cand := safePrefix + d
+	if len(cand) < 8 {
+		extra, err := RandomDigits(8 - len(cand))
+		if err != nil {
+			return "", err
+		}
+		cand += extra
+	}
+	return cand, nil
 }
 
 func (z *ZTEF6201B) getString(path string) (string, error) {
@@ -450,6 +528,27 @@ type RotateResult struct {
 	NewPassword string
 }
 
+func isOpenZteBeacon(beacon string) bool {
+	b := strings.TrimSpace(beacon)
+	return b == "" || strings.EqualFold(b, "None") || strings.EqualFold(b, "Basic") || strings.EqualFold(b, "Open")
+}
+
+func normalizeZteSecurity(beaconType, authMode, encType string) (string, string, string) {
+	b := strings.TrimSpace(beaconType)
+	if isOpenZteBeacon(b) {
+		b = "11i"
+	}
+	a := strings.TrimSpace(authMode)
+	if a == "" || strings.EqualFold(a, "None") || (!strings.Contains(strings.ToUpper(a), "PSK") && !strings.Contains(strings.ToUpper(a), "SAE")) {
+		a = "PSKAuthentication"
+	}
+	e := strings.TrimSpace(encType)
+	if !strings.EqualFold(e, "AESEncryption") && !strings.EqualFold(e, "TKIPandAESEncryption") {
+		e = "AESEncryption"
+	}
+	return b, a, e
+}
+
 func (z *ZTEF6201B) RotatePassword(opts RotateOptions) (*RotateResult, error) {
 	if err := z.Login(); err != nil {
 		return nil, err
@@ -527,18 +626,7 @@ func (z *ZTEF6201B) RotatePassword(opts RotateOptions) (*RotateResult, error) {
 	if hideEnable == "" {
 		hideEnable = "0"
 	}
-	beaconType := target.BeaconType
-	if beaconType == "" {
-		beaconType = "11i"
-	}
-	authMode := target.AuthMode
-	if authMode == "" {
-		authMode = "PSKAuthentication"
-	}
-	encType := target.EncryptType
-	if encType == "" {
-		encType = "AESEncryption"
-	}
+	beaconType, authMode, encType := normalizeZteSecurity(target.BeaconType, target.AuthMode, target.EncryptType)
 
 	parts := []string{
 		"IF_ACTION=Apply",
@@ -583,26 +671,32 @@ func (z *ZTEF6201B) RotatePassword(opts RotateOptions) (*RotateResult, error) {
 	applyRespBytes, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
 	applyResp := string(applyRespBytes)
-	if !strings.Contains(applyResp, "<IF_ERRORSTR>SUCC</IF_ERRORSTR>") {
+	if !strings.Contains(applyResp, "<IF_ERRORSTR>SUCC</IF_ERRORSTR>") || strings.Contains(applyResp, "<IF_ERRORSTR>FAIL</IF_ERRORSTR>") {
 		return nil, fmt.Errorf("ZTE rejeitou atualizacao da rede %s: %s", target.ESSID, applyResp)
 	}
 
-	// Re-leitura obrigatoria para provar gravacao no roteador
+	// Re-leitura obrigatoria para provar gravacao no roteador (senha E criptografia WPA2 ativa)
 	time.Sleep(2 * time.Second)
 	tok2, xmlAfter, err := z.fetchWlanState()
 	if err != nil {
 		return nil, fmt.Errorf("falha na verificacao pos-gravacao: %w", err)
 	}
 	afterList := parseZteSSIDs(xmlAfter, tok2)
-	verified := ""
-	for _, s := range afterList {
-		if s.InstID == target.InstID {
-			verified = s.CurrentPassword
+	var afterTarget *SSIDInfo
+	for i := range afterList {
+		if afterList[i].InstID == target.InstID {
+			afterTarget = &afterList[i]
 			break
 		}
 	}
-	if verified != newPass {
-		return nil, fmt.Errorf("verificacao pos-gravacao falhou: esperado=%q, lido=%q", newPass, verified)
+	if afterTarget == nil {
+		return nil, fmt.Errorf("verificacao pos-gravacao falhou: instancia %s nao encontrada na re-leitura", target.InstID)
+	}
+	if isOpenZteBeacon(afterTarget.BeaconType) {
+		return nil, fmt.Errorf("verificacao pos-gravacao falhou: a rede '%s' continuou SEM SENHA (BeaconType=%q) no roteador ZTE — ative WPA2-PSK ou verifique os requisitos de senha do roteador", target.ESSID, afterTarget.BeaconType)
+	}
+	if afterTarget.CurrentPassword == "" || afterTarget.CurrentPassword != newPass {
+		return nil, fmt.Errorf("verificacao pos-gravacao falhou: esperado=%q, lido=%q", newPass, afterTarget.CurrentPassword)
 	}
 
 	return &RotateResult{
