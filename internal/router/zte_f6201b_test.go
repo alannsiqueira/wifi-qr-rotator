@@ -153,9 +153,12 @@ func TestZteF6201BMockRotateSSIDWithSpacesAndEntities(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	z := NewZTEF6201B(srv.URL, "user", "pass")
+	z, err := NewZTEF6201B(srv.URL, "user", "pass")
+	if err != nil {
+		t.Fatalf("NewZTEF6201B falhou: %v", err)
+	}
 	// Passa propositalmente o SSID com entidade &#32; (como estava salvo em config.json antigo)
-	_, err := z.RotatePassword(RotateOptions{
+	_, err = z.RotatePassword(RotateOptions{
 		TargetSSID:         "Cia&#32;da&#32;Saude&#32;CLIENTES",
 		TargetInstID:       "DEV.WIFI.AP2",
 		PasswordPrefix:     "cia",
