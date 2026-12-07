@@ -246,7 +246,10 @@ func ExecuteWithPassword(force bool, reason, customPassword string) (*RunSummary
 		}
 	}
 
-	// 5. Atualiza estado e salva config
+	// 5. Atualiza estado e salva config (normaliza SSID caso tenha vindo com entidades XML)
+	if res.SSID != "" {
+		cfg.Router.SSID = res.SSID
+	}
 	cfg.Router.InstID = res.InstID
 	cfg.State.LastPassword = res.NewPassword
 	cfg.State.LastSlot = slot

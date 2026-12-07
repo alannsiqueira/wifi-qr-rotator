@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html"
 	"io"
 	"math/big"
 	"net/http"
@@ -120,6 +121,10 @@ func decodeHexEscapes(s string) string {
 		}
 		return string([]byte{byte(v)})
 	})
+}
+
+func zteEncodeComponent(s string) string {
+	return strings.ReplaceAll(url.QueryEscape(s), "+", "%20")
 }
 
 func reverseString(s string) string {
@@ -360,7 +365,7 @@ func parseZteSSIDs(xmlBody, sessTmpToken string) []SSIDInfo {
 		block := im[1]
 		params := map[string]string{}
 		for _, pm := range rePair.FindAllStringSubmatch(block, -1) {
-			params[pm[1]] = pm[2]
+			params[pm[1]] = html.UnescapeString(pm[2])
 		}
 		instID := params["_InstID"]
 		if instID == "" {
@@ -457,26 +462,27 @@ func (z *ZTEF6201B) RotatePassword(opts RotateOptions) (*RotateResult, error) {
 	}
 	ssids := parseZteSSIDs(xmlBefore, sessTmpToken)
 
+	targetSSID := strings.TrimSpace(html.UnescapeString(opts.TargetSSID))
 	var target *SSIDInfo
 	for i := range ssids {
 		s := &ssids[i]
 		if opts.TargetInstID != "" && s.InstID == opts.TargetInstID {
-			if opts.TargetSSID == "" || strings.EqualFold(s.ESSID, opts.TargetSSID) {
+			if targetSSID == "" || strings.EqualFold(s.ESSID, targetSSID) {
 				target = s
 				break
 			}
 		}
 	}
-	if target == nil && opts.TargetSSID != "" {
+	if target == nil && targetSSID != "" {
 		for i := range ssids {
-			if strings.EqualFold(ssids[i].ESSID, opts.TargetSSID) {
+			if strings.EqualFold(ssids[i].ESSID, targetSSID) {
 				target = &ssids[i]
 				break
 			}
 		}
 	}
 	if target == nil {
-		return nil, fmt.Errorf("rede Wi-Fi '%s' (%s) nao encontrada no ZTE", opts.TargetSSID, opts.TargetInstID)
+		return nil, fmt.Errorf("rede Wi-Fi '%s' (%s) nao encontrada no ZTE", targetSSID, opts.TargetInstID)
 	}
 
 	newPass, err := GenerateEasyPassword(opts.PasswordPrefix, opts.PasswordDigitCount, target.CurrentPassword)
@@ -542,16 +548,16 @@ func (z *ZTEF6201B) RotatePassword(opts RotateOptions) (*RotateResult, error) {
 		"Enable=1",
 		"Alias=" + alias,
 		"WLANViewName=" + viewName,
-		"ESSID=" + url.QueryEscape(target.ESSID),
+		"ESSID=" + zteEncodeComponent(target.ESSID),
 		"ESSIDHideEnable=" + hideEnable,
 		"BeaconType=" + beaconType,
 		"11iAuthMode=" + authMode,
 		"11iEncryptType=" + encType,
 		"VapIsolationEnable=" + vapIso,
 		"MaxUserNum=" + strconv.Itoa(maxUsers),
-		"KeyPassphrase=" + url.QueryEscape(encNewPass),
-		"encode=" + url.QueryEscape(encKeyIv),
-		"_sessionTOKEN=" + url.QueryEscape(sessTmpToken),
+		"KeyPassphrase=" + zteEncodeComponent(encNewPass),
+		"encode=" + zteEncodeComponent(encKeyIv),
+		"_sessionTOKEN=" + zteEncodeComponent(sessTmpToken),
 	}
 	postBody := strings.Join(parts, "&")
 
